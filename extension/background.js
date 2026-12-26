@@ -1,4 +1,8 @@
 import { updateCommand } from "./updates.mjs";
+import "./clip.js";
+import {resolvePlaylist} from "./playlist.mjs";
+import {videoSites, shortSite, resolveShort} from "./video-sites.mjs";
+import { identifyMedia, resolvePublic, listBiliParts } from "./public-sources.mjs";
 function te(r) {
   return [1, 2, 4].includes(Number(r)) ? Number(r) : 4;
 }
@@ -777,7 +781,7 @@ function N(r) {
   if (
     i === "直链" &&
     !/^(video|audio)\//.test(o) &&
-    !["mp4", "webm", "mov", "mkv", "mp3", "m4a", "ogg", "wav"].includes(a)
+    !["mp4", "m4v", "webm", "mov", "mkv", "flv", "mp3", "m4a", "ogg", "wav", "flac", "aac"].includes(a)
   )
     return null;
   e.hash = "";
@@ -887,6 +891,8 @@ function K(r) {
       bitrate: a.bandwidth || 0,
       size: 0,
       estimatedSize: Math.ceil((((a.bandwidth || 0) + (t.bandwidth || 0)) * (r.duration || 0)) / 8),
+      audioSize: Math.ceil(((t.bandwidth || 0) * (r.duration || 0)) / 8),
+      duration: Number(r.duration) || 0,
       downloadable: !0,
       pair: { video: a.url, audio: t.url },
       source: "bilibili",
@@ -1097,6 +1103,7 @@ async function V(r) {
   return (await Ie(e, t), V("sniff-status"));
 }
 var I = {
+  ...videoSites,
   douyin: {
     name: "抖音",
     referer: "https://www.douyin.com/",
@@ -1508,7 +1515,7 @@ async function at(r) {
         fnval: "4048",
         fourk: "1",
       }),
-      h = i.title + (t.part > 1 ? " \xB7 P" + t.part + " " + (s?.part || "") : ""),
+      h = i.title + (t.part > 1 || i.pages?.length > 1 ? " · P" + t.part + " " + (s?.part || "") : ""),
       m = (d) => ({
         url: d.baseUrl || d.base_url,
         codecs: d.codecs,
@@ -1533,6 +1540,7 @@ async function at(r) {
       }));
     if (!u.length) throw Error("此视频未提供可下载的完整音画轨道。" + (l.message || ""));
     return {
+      ...listBiliParts(i, t.part),
       title: h,
       poster: i.pic || "",
       pageUrl: "https://www.bilibili.com/video/" + i.bvid + "/?p=" + t.part,
@@ -2034,7 +2042,7 @@ async function Le(r, e = !1) {
       : f.filter((c) => (u.has(c.url) ? !1 : (u.add(c.url), !0)));
   return { title: s.title, poster: s.poster || "", pageUrl: s.pageUrl, items: d };
 }
-var le = /\.(mp4|m4v|webm|mov|mkv|mp3|m4a|wav|ogg|flac|aac)$/i,
+var le = /\.(mp4|m4v|webm|mov|mkv|flv|mp3|m4a|wav|ogg|flac|aac)$/i,
   de = /\.(mp3|m4a|wav|ogg|flac|aac)$/i;
 function C(r, e = "视频") {
   let t = String(r || e)
@@ -2052,10 +2060,13 @@ function D(r) {
     throw Error("请输入完整的 http 或 https 媒体链接。");
   }
   if (!["https:", "http:"].includes(e.protocol)) throw Error("仅支持 http 或 https 链接。");
+  if (e.username || e.password) throw Error("请使用不含用户名和密码的链接。");
   return e.href;
 }
 function O(r, e) {
   let t = C(r);
+  const audio = new URL(D(e)).pathname.match(de)?.[0];
+  if (audio && !de.test(t)) return t + audio.toLowerCase();
   if (le.test(t)) return t;
   let o = new URL(D(e)).pathname.match(le)?.[0] || ".mp4";
   return t + o.toLowerCase();
@@ -2258,14 +2269,16 @@ async function $e(r) {
 }
 async function qe(r) {
   let e = D(r.url);
-  if (de.test(new URL(e).pathname) || ["音频", "audio"].includes(r.kind))
-    throw Error("请选择视频资源。");
+  const isAudio = de.test(new URL(e).pathname);
+  if (!isAudio && ["音频", "audio"].includes(r.kind))
+    throw Error("音频地址缺少可识别的文件后缀。");
   r.captured || $(e);
   let t = crypto.randomUUID(),
     o = te(r.threads),
     a = {
       id: t,
       kind: "download",
+      mediaType: isAudio ? "audio" : "video",
       title: C(r.title || new URL(e).pathname.split("/").pop() || "视频"),
       url: e,
       width: Number(r.width) || 0,
@@ -2280,6 +2293,21 @@ async function qe(r) {
     },
     i = r.expectedBytes || r.size,
     s = null;
+  if (r.clip != null) {
+    if (isAudio || r.audioOnly) throw Error("仅视频任务支持片段截取。");
+    const clip=globalThis.JiyingClip.validate(r.clip,Number(r.duration));
+    a.kind="mux";
+    a.title=globalThis.JiyingClip.name(a.title,clip);
+    a.parameters={id:t,kind:"mux",merged:e,threads:o,title:a.title,source:"direct",clip};
+    await oe(a);
+    try {
+      await x("enqueue",a.parameters);
+      return {id:t};
+    } catch(error) {
+      await v(t,{status:"failed",error:error.message});
+      throw error;
+    }
+  }
   (o > 1 && (!i || i >= 8388608) && (s = await ge(e)),
     s && i && i !== s.size && (s = null),
     s &&
@@ -2400,13 +2428,18 @@ async function wt(r, e, t) {
     return updateCommand(e.action, e, async () => (await Oe()).filter(isActive).length);
   if (["sniff-start", "sniff-stop", "sniff-status"].includes(r)) return V(r);
   switch (r) {
+    case "resolve-playlist":
+      return resolvePlaylist(D(Te(e.url)));
     case "resolve-source":
     case "resolve-youtube": {
       let o = D(Te(e.url)),
         a = G(o),
         i = U(o),
+        provider = identifyMedia(o),
         s;
       if (Q(o) || e.hls === !0) s = await x("resolve-hls", { url: o, title: e.title });
+      else if (shortSite(o)) s = await resolveShort(o,data=>x("resolve-hls",data));
+      else if (provider) s = await resolvePublic(o, provider, data => x("resolve-hls", data));
       else if (a) {
         let n = await Y(void 0, a);
         if (!n.length) throw Error("暂未读取到可下载视频，请稍后重试。");
@@ -2437,10 +2470,16 @@ async function wt(r, e, t) {
               (h.source === "hls" && h.downloadable && h.hls)),
         );
       if (!i) throw Error("该资源已不在当前页面中，请重新嗅探。");
+      const audioOnly = e.audioOnly === true;
+      const clip=globalThis.JiyingClip.validate(e.clip,Number(i.duration));
+      if (clip && audioOnly) throw Error("仅视频任务支持片段截取。");
+      if (audioOnly && !(i.source === "bilibili" && i.pair?.audio && i.downloadable))
+        throw Error("该资源没有可独立保存的 B 站音轨。");
       if (i.source === "youtube" && !i.pair && !["HLS", "SABR"].includes(i.protocol))
         return qe({
           url: i.url,
           title: i.name + ".mp4",
+          clip,
           captured: !0,
           saveAs: e.saveAs,
           expectedBytes: i.size,
@@ -2456,9 +2495,12 @@ async function wt(r, e, t) {
         n = {
           id: s,
           kind: "mux",
-          title: i.name,
+          title: globalThis.JiyingClip.name(i.name,clip),
           source: i.source,
+          clip,
           pair: i.pair,
+          audioOnly,
+          duration: Number(i.duration) || 0,
           threads: te(e.threads),
         };
       (i.hls
@@ -2493,10 +2535,11 @@ async function wt(r, e, t) {
       await oe({
         id: s,
         kind: "mux",
-        title: i.name,
-        width: i.width || 0,
-        height: i.height || 0,
-        format: i.format,
+        title: n.title,
+        mediaType: audioOnly ? "audio" : "video",
+        width: audioOnly ? 0 : i.width || 0,
+        height: audioOnly ? 0 : i.height || 0,
+        format: audioOnly ? "M4A" : i.format,
         poster: i.poster || a.poster || "",
         status: "queued",
         createdAt: Date.now(),
@@ -2522,7 +2565,7 @@ async function wt(r, e, t) {
       if (!t.url.endsWith("/offscreen.html")) throw Error("来源无效");
       let o = await k(e.id);
       if (o?.kind !== "mux" || o.status === "cancelled") throw Error("合并任务已失效");
-      if (["youtube", "hls"].includes(o.parameters.source)) return;
+      if (["youtube", "hls", "direct"].includes(o.parameters.source)) return;
       let a = o.parameters;
       await chrome.declarativeNetRequest.updateSessionRules({
         removeRuleIds: [990001, 990002],

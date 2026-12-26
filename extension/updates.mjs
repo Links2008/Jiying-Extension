@@ -45,7 +45,8 @@ async function snapshot() {
   const later = !!release && record.reminder?.version === release.version && record.reminder.until > Date.now();
   return {
     current, release, skipped, later, badge: !!release && !skipped && !later,
-    auto: record.autoCheck !== false, lastCheck: record.lastCheck || 0, offline: !!record.offline
+    auto: record.autoCheck !== false, lastCheck: record.lastCheck || 0, offline: !!record.offline,
+    stableVersion: record.release?.version
   };
 }
 

@@ -1,0 +1,36 @@
+.actual-panel .jy-row {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.actual-panel .jy-list,.actual-panel .jy-parts {margin:17px 0 6px;color:var(--text);font-size:13px}
+.actual-panel :is(.jy-list,.jy-parts) button {font-size:12px;color:var(--accent);background:transparent;cursor:pointer;border:none;padding:5px 0;line-height:18px}
+.actual-panel :is(.jy-list,.jy-parts) button:disabled {opacity:.55;cursor:default}
+.actual-panel .jy-count {margin:5px 0;font-size:12px;color:var(--secondary)}
+.actual-panel .jy-options {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.12fr);gap:8px}
+.actual-panel :is(.jy-list,.jy-parts) :is(select,input[type=search]) {
+  font-size:12px;min-width:0;width:100%;max-width:100%;height:35px;padding:5px 8px;background-color:var(--frost);
+  color:var(--text);border:1px solid var(--edge);border-radius:8px;text-overflow:ellipsis
+}
+.actual-panel :is(.jy-list,.jy-parts) option {background-color:var(--surface);color:var(--text)}
+.actual-panel .jy-hint {font-size:11.5px;line-height:1.6;color:var(--secondary);margin-top:10px;overflow-wrap:anywhere}
+.actual-panel .jy-entries {margin-top:10px;border-top:1px solid var(--line)}
+.actual-panel .jy-entry {display:flex;align-items:center;gap:11px;min-height:54px;padding:9px 3px;cursor:pointer;border-bottom:1px solid var(--line)}
+.actual-panel .jy-entry input[type=checkbox] {flex:0 0 15px;width:15px;height:15px;accent-color:var(--action);margin:0}
+.actual-panel .jy-entry>span {display:grid;gap:3px;min-width:0}
+.actual-panel .jy-entry strong {font-size:12px;line-height:1.5;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:550}
+.actual-panel .jy-entry small {color:var(--secondary);font-size:11px;line-height:1.5;overflow-wrap:anywhere}
+.actual-panel .jy-entry[data-added=true] small {color:var(--accent)}
+.actual-panel .jy-entry .jy-fail {color:light-dark(#b03526,#ffa899)}
+.actual-panel .jy-parts select {margin-top:6px}
+.actual-panel .jy-parts+.media-details {margin-top:13px}
+.actual-panel .jy-parts .jy-row strong {font-size:12px}
+.actual-panel .jy-list .jy-row strong {font-size:14px}
+.actual-panel .jy-playlist-title {overflow-wrap:anywhere;font-size:12px;line-height:1.6;padding:4px 0}
+.actual-panel .jy-list .jy-entry button {flex:none;margin-left:auto;padding:7px 2px}
+.actual-panel .jy-entry:has(input:focus-visible) {outline:2px solid var(--accent);outline-offset:1px}
+.actual-panel .jy-audio-only {display:flex;align-items:center;gap:9px;padding:8px 0 12px;font-size:12px;cursor:pointer;color:var(--text)}
+.actual-panel .jy-audio-only input {accent-color:var(--action);width:15px;height:15px;margin:0}
+.actual-panel .jy-clip {padding:8px 0 16px;margin-top:10px;border-top:1px solid var(--line)}
+.actual-panel .jy-clip small {margin-left:auto;font-size:11px;color:var(--secondary)}
+.actual-panel .jy-times {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.actual-panel .jy-times label {font-size:12px;color:var(--secondary)}
+.actual-panel .jy-times input {box-sizing:border-box;display:block;width:100%;padding:8px 10px;margin-top:5px;background:var(--frost);font-size:14px;font-variant-numeric:tabular-nums;color:var(--text);border:1px solid var(--edge);border-radius:8px}
+.actual-panel .jy-times input:focus {outline:2px solid var(--accent);outline-offset:1px}
+.actual-panel .jy-clip .jy-hint {margin:6px 0 0}

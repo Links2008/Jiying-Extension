@@ -98,11 +98,12 @@
     const status = error || (pending === "check" ? "正在连接 GitHub…" : offline
       ? "暂时无法检查更新，稍后可重试。" : release
       ? (skipped ? "已跳过此版本" : later ? "将在一天后提醒" : "发现新版本")
-      : lastCheck ? "已是最新版本" : "尚未检查更新");
+      : lastCheck ? (state.stableVersion && state.stableVersion !== current
+        ? "GitHub 稳定版 "+state.stableVersion : "已是最新版本") : "尚未检查更新");
     return h("section",{className:"single-setting-section jy-updates","aria-label":"关于即影"},
       h("h3",null,"关于即影"),
       h("div",{className:"jy-line"},h("div",null,
-        h("strong",null,"当前版本 ",current),
+        h("strong",null,"当前版本 ",chrome.runtime.getManifest().version_name || current),
         h("div",{className:"jy-status","aria-live":"polite"},status)),
         button(pending==="check"?"检查中…":"检查更新",check,"outline",!!pending)),
       h("div",{className:"jy-line jy-auto"},

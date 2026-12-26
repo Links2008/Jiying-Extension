@@ -2,11 +2,21 @@
 
 在 Chrome 或 Edge 侧边栏中解析视频、选择画质、下载文件和合并音画。可独立运行，无需安装即影桌面版。
 
-[下载最新版本](https://github.com/Links2008/Jiying-Extension/releases/latest) · [更新记录](https://github.com/Links2008/Jiying-Extension/releases) · [反馈问题](https://github.com/Links2008/Jiying-Extension/issues)
+[下载 0.4.18 正式版](https://github.com/Links2008/Jiying-Extension/releases/download/v0.4.18/Jiying-Extension-0.4.18.zip) · [更新记录](https://github.com/Links2008/Jiying-Extension/releases) · [反馈问题](https://github.com/Links2008/Jiying-Extension/issues)
+
+## 0.4.18 更新内容
+
+- 快手与西瓜视频公开作品、分享短链试验支持多画质和分轨。只读取可用的公开信息或当前作品页的播放器。遇到验证、登录、直播和受保护资源时可能无法解析。
+- 直接粘贴 YouTube 公开播放列表，或在带列表参数的单条视频下点击「展开播放列表」。默认全部不选，每次最多 500 条。分页中断时可在同一列表网页向下滚动，再点「重新读取列表」补充已加载的条目。私人列表和动态混播不在支持范围内。
+- 单条视频可勾选「截取视频片段」。支持秒数、分:秒或时:分:秒，最多三位小数。插件先完整下载到浏览器临时目录，再在本地用 WebCodecs（浏览器音视频编解码接口）处理，导出带时间标记的 MP4。截取会重新编码视频，浏览器需支持相应编解码器，建议预留完整视频、合并文件与片段所需的磁盘空间。
+
+- 批量粘贴支持逐项去重、筛选、勾选及画质上限，每批最多 500 条。每批最多同时处理 3 项，保留失败项供重试。提交时请保持侧栏打开。
+- B 站分 P 和合集可以切换或选择多集。单条视频返回独立 AAC 音轨时可只下载音轨，保存为 M4A。
+- 支持 FLV、MP3、M4A、WAV、AAC、FLAC、OGG 直链。Vimeo、Reddit 和 Dailymotion 的公开作品入口为试验功能，受站点权限、地区与媒体格式限制。
 
 ## 从旧版升级
 
-0.4.15 用户需要先手动更新一次。请在发布页的附件区选择 **Jiying-Extension-版本号.zip**，GitHub 生成的源码压缩包另有用途。
+0.4.16 起可在「设置 → 关于即影」检查更新并下载安装包。0.4.15 用户和已安装同版本测试包的用户请手动下载 **Jiying-Extension-0.4.18.zip**。
 
 1. 等所有下载、暂停和合并任务结束，备份原来的“即影插件”文件夹。保留浏览器中的扩展。
 2. 解压新版，把“即影插件”内的文件覆盖到原目录，确认原位置可以直接看到 `manifest.json`，避免多套一层文件夹。
@@ -30,9 +40,13 @@
 
 ## 开发与打包
 
+扩展清单中的版本名称含「测试版」时，打包只生成本地 ZIP 和校验文件，保留稳定版清单。浏览器测试可设 AUDIO_FIXTURE=1，仅在临时副本中把虚构媒体请求映射到本地样例。
+
 此仓库从 0.4.15 可运行发行包继续维护，部分旧界面和媒体依赖为已打包脚本。新增更新逻辑位于 `extension/updates.mjs` 与 `extension/update-panel.js`，分片传输位于 `extension/transfer.mjs`，队列管理位于 `extension/background.js`。可直接加载 `extension/`。
 
-使用 Node.js 22 及以上版本运行 `node --test tests/core.test.mjs`。浏览器回归脚本 `tests/browser.cjs` 需要 playwright-core 和 Chrome for Testing。使用环境变量 CHROME 指向浏览器，PREVIOUS 可选指向旧版插件目录，FFMPEG 与 FFPROBE 可选指向对应媒体工具，LIVE=1 可验证已发布清单。测试使用独立浏览器资料目录和本地测试数据。
+使用 Node.js 22 及以上版本运行 `node --test tests/*.test.mjs`。浏览器回归脚本 `tests/browser.cjs` 需要 playwright-core 和 Chrome for Testing。使用环境变量 CHROME 指向浏览器，PREVIOUS 可选指向旧版插件目录，FFMPEG 与 FFPROBE 可选指向对应媒体工具，LIVE=1 可验证已发布清单。测试使用独立浏览器资料目录和本地测试数据。
+
+片段处理源码位于 src/clip-runtime.js。安装 mediabunny@1.65.2 和 esbuild@0.25.12 后执行 `node scripts/build-clip.cjs` 可重建扩展内的本地模块。普通安装和打包可直接用已构建的模块。
 
 发版时修改 `extension/manifest.json` 和 `notes.json`，使用 Python 3.10 以上版本执行 `python scripts/package.py`。脚本生成 ZIP 和带 SHA-256 校验值的 `updates/extension.json`。先把 ZIP 作为对应版本标签的附件发布，确认可以下载，再更新主分支的清单。
 
