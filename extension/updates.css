@@ -1,0 +1,37 @@
+.actual-panel .single-panel-header [data-update="true"] {position:relative}
+.actual-panel .single-panel-header [data-update="true"]::after {
+  content:"";position:absolute;right:3px;top:3px;width:7px;height:7px;
+  background:#ed475d;border:1.5px solid var(--surface);border-radius:50%;
+}
+.actual-panel .jy-updates {font-size:13px;line-height:1.5;padding-bottom:16px}
+.jy-updates .jy-line,.jy-updates .jy-foot {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.jy-updates .jy-line strong {font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
+.jy-updates .jy-status,.jy-updates .jy-foot {font-size:11.5px;color:var(--secondary);line-height:1.6}
+.jy-updates .jy-status {margin-top:3px}
+.jy-updates .jy-auto {margin-top:14px}
+.jy-updates .jy-foot {margin-top:15px;padding-top:12px;border-top:1px solid var(--line)}
+.jy-updates .jy-btn,.jy-updates .jy-switch {color:var(--accent);background:none;cursor:pointer;font-size:12px;line-height:18px;
+  min-height:32px;border:0;font-weight:500;border-radius:8px;padding:7px 12px;white-space:nowrap}
+.jy-updates button.jy-switch {display:flex;align-items:center;width:36px;height:21px;min-height:21px;padding:3px;
+  border-radius:20px;background:#828794}
+.jy-updates .jy-switch[aria-checked="true"] {background:var(--action)}
+.jy-updates .jy-switch span {width:15px;height:15px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0002}
+.jy-updates .jy-switch[aria-checked="true"] span {margin-left:auto}
+.jy-updates .jy-btn.outline {background:var(--frost);border:1px solid var(--edge)}
+.jy-updates .jy-btn.outline:hover {background:var(--tint)}
+.jy-updates .jy-btn.primary {display:block;width:100%;background:var(--action);color:white;font-size:13px;min-height:36px}
+.jy-updates .jy-btn.primary:hover {background:var(--action-hover)}
+.jy-updates button:disabled {opacity:.55;cursor:default}
+.jy-updates .jy-btn.link {padding:6px 0}
+.jy-updates a {color:var(--accent);font-size:12px;text-decoration:none}
+.jy-updates :is(a,.link):hover {text-decoration:underline}
+.jy-updates .jy-release {border-radius:12px;padding:13px 14px 6px;margin:16px 0 0;background:var(--frost);border:1px solid var(--edge)}
+.jy-updates .jy-release ul {font-size:12.5px;line-height:1.65;padding-left:17px;margin:10px 0 13px;list-style:disc;overflow-wrap:anywhere}
+.jy-updates li+li {margin-top:4px}
+.jy-updates li::marker {color:var(--accent)}
+.actual-panel .jy-updates .jy-warn {color:var(--text);font-weight:600;margin-bottom:8px}
+.jy-updates details {color:var(--secondary);font-size:12px;margin-top:8px}
+.jy-updates summary {cursor:pointer}
+.jy-updates code {display:block;font-size:11px;word-break:break-all;padding:6px 0}
+.jy-updates input[type=file] {max-width:100%;font-size:12px}
+.jy-updates .jy-choices {margin-top:8px}

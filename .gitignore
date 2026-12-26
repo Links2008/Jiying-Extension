@@ -1,0 +1,9 @@
+dist/
+node_modules/
+*.log
+*.pem
+.env
+.DS_Store
+__pycache__/
+*.zip
+*.crx

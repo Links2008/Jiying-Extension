@@ -1,0 +1,9 @@
+第三方资源与依赖
+
+本扩展原创界面和逻辑与所用第三方资源保留各自许可证，不把所有组件统一视为同一种授权。
+
+React / ReactDOM 19.3.1：MIT，https://react.dev/
+Tabler 图标：MIT，https://github.com/tabler/tabler-icons
+Mediabunny 1.65.2：原始编码音视频分块封装，MPL-2.0。源码 https://github.com/Vanilagy/mediabunny ，对应 npm 版本 mediabunny@1.65.2。
+GoogleVideo 5.0.1：YouTube SABR 点播音画分轨接收，MIT，https://github.com/LuanRT/googlevideo。
+@bufbuild/protobuf 2.17.0：协议编解码，Apache-2.0 和 BSD-3-Clause，https://github.com/bufbuild/protobuf-es。
