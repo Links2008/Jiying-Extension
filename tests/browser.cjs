@@ -45,6 +45,9 @@ const server=http.createServer(async (req,res)=>{
   if (req.method==="OPTIONS") {res.writeHead(204);res.end();return;}
   let range=req.headers.range||"";
   requests.push({name,range});
+  if(name==="throttled.mp4"){
+    res.writeHead(429,{"Retry-After":"30"});res.end();return;
+  }
   if (name==="clip.mp4" || name==="mute.mp4") {
     const body=fs.readFileSync(path.join(qa,name));
     res.setHeader("Content-Type","video/mp4");
@@ -190,20 +193,11 @@ async function capture(name) {
   }
   if(process.env.PREVIOUS) {
     const target=tab.url();
-    const manage=await ctx.newPage();
-    manage.setDefaultTimeout(4500);
-    await manage.setViewportSize({width:1060,height:830});
-    await manage.goto("chrome://extensions/");
-    const mode=manage.locator("#devMode");
-    if(!await mode.evaluate(el=>el.checked)) await mode.click();
-    await waitFor(()=>mode.evaluate(el=>el.checked),"开启开发者模式",3000);
-    await sleep(650);
-    const item=manage.locator("extensions-item").filter({hasText:"即影"});
-    await item.locator("#dev-reload-button").click();
-    await sleep(900);
-    await manage.screenshot({path:path.join(qa,"reload.png")});
-    console.log("开发者模式",await mode.evaluate(el=>el.checked));
-    await manage.close();
+    // 使用浏览器提供的扩展重载入口，确保后台脚本也随新包切换。仅重启浏览器可能保留旧后台缓存。
+    const next=ctx.waitForEvent("serviceworker",{predicate:w=>w.url()===target.replace("sidepanel.html","background.js"),timeout:12000});
+    await tab.evaluate(()=>{setTimeout(()=>chrome.runtime.reload(),50);});
+    await next;
+    await sleep(350);
     {
       tab=await ctx.newPage();
       tab.setDefaultTimeout(6000);
@@ -213,7 +207,14 @@ async function capture(name) {
     const current=await ctx.newCDPSession(tab);
     await current.send("Browser.setDownloadBehavior",{behavior:"allow",downloadPath:files});
     await tab.locator(".single-panel-header").waitFor();
-    console.log("版本",await tab.evaluate(()=>chrome.runtime.getManifest().version),await call("updates",{action:"read"}));
+  }
+  if(process.env.PREVIOUS){
+    const loaded=await tab.evaluate(()=>chrome.runtime.getManifest().version);
+    assert.equal(loaded,JSON.parse(fs.readFileSync(path.join(source,"manifest.json"))).version);
+    const background=await call("updates",{action:"read"});
+    assert.equal(background.current,loaded);
+    assert.ok(Object.hasOwn(background,"savedZip"),"浏览器仍在使用旧版更新后台");
+    console.log("前台与后台均已重载",loaded);
     assert.deepEqual(await tab.evaluate(()=>["theme","jy-save-mode","jy-download-threads"].map(k=>localStorage.getItem(k))),["dark","ask","2"]);
     const records=await call("tasks");
     assert.equal(records.find(x=>x.id==="previous").status,"interrupted");
@@ -230,12 +231,12 @@ async function capture(name) {
     console.log("通过 GitHub 在线检查",online.current);
   }
   await tab.evaluate(async()=>chrome.storage.local.set({lastCheck:Date.now(),offline:false,lastTry:Date.now(),
-    release:{version:"0.4.19",notes:["更新下载体验","改进视频处理"],sha256:"3".repeat(64)}}));
+    release:{version:"0.4.24",notes:["更新下载体验","改进视频处理"],sha256:"3".repeat(64)}}));
   await tab.locator("[data-update=true]").waitFor();
   await capture("updates");
   await tab.getByText("稍后提醒",{exact:true}).click();
   await tab.locator("[data-update=true]").waitFor({state:"detached"});
-  await tab.getByText("查看 0.4.19 更新内容").click();
+  await tab.getByText("查看 0.4.24 更新内容").click();
   await tab.getByText("恢复此版本提醒").click();
   await tab.getByText("跳过此版本").click();
   await tab.getByText("已跳过此版本").waitFor();
@@ -243,21 +244,26 @@ async function capture(name) {
   const previous=await toggle.getAttribute("aria-checked");
   await toggle.click();
   await waitFor(async()=>(await toggle.getAttribute("aria-checked"))!==previous,"开关");
-  await tab.getByText("查看 0.4.19 更新内容").click();
+  await tab.getByText("查看 0.4.24 更新内容").click();
   await tab.getByText("恢复此版本提醒").click();
   console.log("通过 模拟新版红点、推迟、跳过、恢复和自动检查开关");
+  await assert.rejects(call("download",{url:base+"throttled.mp4",title:"限流.mp4",threads:8}),/限流/);
+  assert.equal(requests.filter(r=>r.name==="throttled.mp4").length,1);
+  console.log("通过探测遇到 429 后停止，避免重复发起原生下载");
   const slow=await call("download",{url:base+"slow.mp4",title:"慢速.mp4",threads:4});
   await task(slow.id,t=>t.status==="downloading" && t.transport==="parallel");
   await call("control",{id:slow.id,action:"pause"});
   await task(slow.id,t=>t.status==="paused");
   await waitFor(()=>tab.getByText("下载新版 ZIP").isDisabled(),"任务中禁止更新");
-  await assert.rejects(call("updates",{action:"download",version:"0.4.19"}),/完成或取消/);
+  await assert.rejects(call("updates",{action:"download",version:"0.4.24"}),/完成或取消/);
   await call("control",{id:slow.id,action:"resume"});
   await call("control",{id:slow.id,action:"cancel"});
   await task(slow.id,t=>t.status==="cancelled");
   await sleep(300);
   console.log("通过 暂停、继续、取消、更新保护");
   await tab.locator(".single-back").click();
+  await tab.evaluate(()=>localStorage.setItem("jy-download-threads","4"));
+  await tab.reload();
   await tab.locator("input[aria-label='视频链接或当前页']").fill(base+"range.mp4");
   await tab.locator("form.probe").evaluate(e=>e.requestSubmit());
   await tab.locator(".single-panel-footer button.primary").click();

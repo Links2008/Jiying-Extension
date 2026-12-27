@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "即影 · 独立侧边栏",
-  "version": "0.4.18",
+  "version": "0.4.23",
   "description": "在侧边栏解析视频、选择画质，并行下载并合并音画。",
   "minimum_chrome_version": "116",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAl1qPxVCDyFLaHirsbWtIPqQrSLjlPdj2GGDfyZtDygMUYefNhFl5c3vrMvq3evKkduHV/MdQyoHHW5TIzB+muQcGxpAJ21wdemGa23Vwv8q+2xJgCAQegpABBUufpe/h9raFFKNMa3qeCU8OMBa1lKoVp8dJYXsnxOEGlFzUra9KDa/MxEfV9kL8W7Y2mHVXcgBwoT0N4BiGlIKp9n3eaRNLuz0tMSFnmu1bc7E9dcSRUq8mD2vohqFk/Gkd+wA7K0rqzKBVn8EYJ7+gnKD3go9VKKAU+JJdQL6LBIpuF8lxbSUk6k9RET141XJxtuezxJOBIvmGlcMueCg3bo26mwIDAQAB",

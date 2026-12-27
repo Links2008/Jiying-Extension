@@ -1,0 +1,118 @@
+/* 对齐即影桌面版。页面和下载栏共用一个平移层，只有当前页允许交互。 */
+.actual-panel .panel-stage {
+  position: relative;
+  overflow: clip;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  isolation: isolate;
+}
+.actual-panel .panel-page {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.actual-panel .panel-page[hidden] { display: none; }
+.actual-panel .panel-page[data-active=false] {
+  pointer-events: none;
+  user-select: none;
+}
+.actual-panel .panel-page[data-active=true] { z-index: 1; }
+:root .actual-panel .panel-page .single-panel-scroll { view-transition-name: none; }
+.actual-panel .parse-content { position: relative; }
+.actual-panel :is(.media-details,.save-bytes) { animation: none; }
+.actual-panel .progress-track:not(.is-indeterminate)>i { transition: none; }
+.actual-panel .jy-fold { height: 0; opacity: 0; overflow: clip; }
+.actual-panel .jy-fold>div { display: flow-root; padding-inline: 3px; margin-inline: -3px; }
+.actual-panel .jy-fold[aria-hidden=true] { pointer-events: none; }
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-input=keyboard]) .actual-panel .single-tab-indicator {
+    transition: transform 250ms var(--jy-nav-curve, cubic-bezier(.22,1,.36,1));
+  }
+  .actual-panel .media-thumbnail>img { transition: opacity 185ms cubic-bezier(.23,1,.32,1); }
+  .actual-panel .single-notice {
+    animation: jy-notice-in 240ms cubic-bezier(.23,1,.32,1) both;
+  }
+  .actual-panel .single-notice[data-dismiss=true] {
+    animation: jy-notice-out 150ms linear both;
+  }
+}
+@keyframes jy-notice-in {
+  from { transform: translateY(14px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+@keyframes jy-notice-out {
+  from { transform: translateY(0); opacity: 1; }
+  to { transform: translateY(6px); opacity: 0; }
+}
+
+/* 三个选项共用一块高亮。宽度随侧栏改变，快速切换时从当前位置平移。 */
+.actual-panel .single-filter {
+  position:relative;
+  isolation:isolate;
+  padding:0;
+  border:0;
+  margin:0 0 12px;
+}
+.actual-panel .single-filter::before {
+  content:"";
+  position:absolute;
+  inset:0 auto 0 0;
+  width:calc((100% - 8px)/3);
+  pointer-events:none;
+  z-index:-1;
+  box-sizing:border-box;
+  border-radius:8px;
+  background:var(--tint);
+  border:1px solid var(--edge);
+  transform:translateX(calc(var(--filter-index) * (100% + 4px)));
+}
+.actual-panel .single-filter>button.selected {background:transparent;border-color:transparent;}
+.actual-panel .single-filter>button {padding-inline:3px;}
+.actual-panel .single-search {
+  margin:0;
+  padding:0 10px;
+  gap:8px;
+  cursor:text;
+}
+.actual-panel .single-search>input {min-height:34px;flex:1;outline:none;box-shadow:none;}
+.actual-panel .single-search>input:focus-visible {outline:none;}
+.actual-panel .single-search:focus-within {
+  border-color:var(--accent);
+  box-shadow:0 0 0 2px var(--tint);
+}
+.actual-panel .single-search .icon-button {width:26px;height:26px;margin-right:-6px;flex:none;}
+.actual-panel .jy-task-day {
+  display:flex;
+  align-items:center;
+  gap:10px;
+  margin:18px 0 0;
+  color:var(--secondary);
+  font-size:11px;
+  font-weight:500;
+  font-variant-numeric:tabular-nums;
+}
+.actual-panel .jy-task-day::after {content:"";height:1px;background:var(--line);flex:1;}
+.actual-panel .single-task:has(+ .jy-task-day) {border-bottom:0;padding-bottom:4px;}
+.actual-panel .real-task-title>div:last-child {flex:1;}
+.actual-panel .real-task-title p {display:flex;flex-wrap:wrap;align-items:baseline;gap:3px;}
+.actual-panel .real-task-title time {margin-left:auto;color:var(--secondary);font-variant-numeric:tabular-nums;}
+.actual-panel .single-task-state.completed {margin-top:8px;display:flex;gap:4px 8px;flex-wrap:wrap;}
+.actual-panel .single-task-state.completed>span:first-child {flex-wrap:wrap;}
+.actual-panel .single-task-state.completed .jy-file-state {
+  font-size:11px;color:var(--secondary);margin-left:3px;white-space:nowrap;
+}
+.actual-panel .single-task-state.completed .jy-file-state[data-state=missing] {color:var(--red);}
+.actual-panel .single-task-state .jy-file-size {margin-left:auto;white-space:nowrap;}
+.actual-panel .single-task-actions {flex-wrap:wrap;}
+.actual-panel>.modal-backdrop>.modal {overflow:hidden;}
+@media (prefers-reduced-motion:no-preference) {
+  :root:not([data-input=keyboard]) .actual-panel .single-filter::before {
+    transition:transform 250ms var(--jy-nav-curve,cubic-bezier(.22,1,.36,1));
+  }
+  .actual-panel .single-search {transition:border-color 150ms ease,box-shadow 150ms ease;}
+}

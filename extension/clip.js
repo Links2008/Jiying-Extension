@@ -43,10 +43,10 @@
       h("label",{className:"jy-audio-only"},h("input",{type:"checkbox",checked:!!range,onChange:event=>
         change(event.target.checked?{start:"00:00",end:clock(Math.min(info.duration||30,30))}:null)}),
         "截取视频片段",info.duration>0 && h("small",null,"全长 "+clock(info.duration))),
-      range && h("div",null,h("div",{className:"jy-times"},field("start","开始时间"),field("end","结束时间")),
+      h(globalThis.JiyingMotion.Fold,{React,open:!!range},range && h("div",null,h("div",{className:"jy-times"},field("start","开始时间"),field("end","结束时间")),
         info.error ? h("p",{role:"alert",className:"inline-error"},info.error) :
           h("p",{className:"jy-hint"},"片段 "+clock(info.clip.end-info.clip.start)+" · 可填秒数或时:分:秒"),
-        h("p",{className:"jy-hint"},"先下载完整视频，再在浏览器内截取。仅保存所选片段。")));
+        h("p",{className:"jy-hint"},"先下载完整视频，再在浏览器内截取。仅保存所选片段。"))));
   }
   globalThis.JiyingClip={seconds,clock,validate,name,state,Editor};
 })();

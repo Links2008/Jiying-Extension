@@ -48,7 +48,7 @@
 
   function selectItem(items,limit) {
     const valid=items.filter(item=>item.downloadable && !["audio","音频"].includes(item.kind));
-    const height = item => Number(item.height) || parseInt(item.format) || 0;
+    const height = item => Number(/^(\d{2,5})p$/i.exec(item.format)?.[1]) || Number(item.height) || parseInt(item.format) || 0;
     const ranked=valid.sort((a,b)=>height(b)-height(a) || (b.fps||0)-(a.fps||0) || (b.bitrate||0)-(a.bitrate||0));
     if (!ranked.length) throw Error("未找到可下载的完整视频。");
     if (ranked.length>1 && (!ranked[0].source || ranked.some(item=>item.part && item.part!==ranked[0].part)))
@@ -83,7 +83,7 @@
       lock.current=true;
       setBusy(true);
       setMessage("");
-      let success=0, failed=0;
+      let success=0, failed=0, skipped=0;
       const active=new Set();
       try {
         if (selected.some(row=>!direct.test(new URL(row.url).pathname)) &&
@@ -99,7 +99,7 @@
             if (active.size>=3) await delay(1000);
           }
           if (stop.current) break;
-          setMessage("正在提交 "+(success+failed+1)+" / "+selected.length);
+          setMessage("正在提交 "+(success+failed+skipped+1)+" / "+selected.length);
           patch(row.url,{error:"",progress:"解析中…"});
           try {
             const path=new URL(row.url).pathname;
@@ -114,6 +114,12 @@
             const result = item.pair || item.source==="youtube" || item.requiresMux
               ? await send("sniff-download",{url:item.url,saveAs,threads})
               : await send("download",{...item,title:item.name,captured:true,saveAs,threads});
+            if(result.duplicate){
+              skipped++;
+              patch(row.url,{checked:false,title:item.name||row.title,
+                progress:result.duplicate.active?"已跳过 · 正在队列中":"已跳过 · 本机已有文件"});
+              continue;
+            }
             active.add(result.id);
             patch(row.url,{added:true,checked:false,title:item.name || row.title,progress:"已加入 · "+(item.format||"原始资源")});
             success++;
@@ -122,9 +128,9 @@
             failed++;
           }
         }
-        const summary=(stop.current?"已停止提交 · ":"")+"已加入 "+success+" 项"+(failed?"，"+failed+" 项失败，可重试":"");
+        const summary=(stop.current?"已停止提交 · ":"")+"已加入 "+success+" 项"+(skipped?"，跳过 "+skipped+" 项重复任务":"")+(failed?"，"+failed+" 项失败，可重试":"");
         setMessage(summary);
-        return {success, failed, stopped:stop.current, summary};
+        return {success, failed, skipped, stopped:stop.current, summary};
       } catch(error) {
         setMessage(error.message);
       } finally {

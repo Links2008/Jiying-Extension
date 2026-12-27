@@ -11,7 +11,7 @@ globalThis.chrome = {
     async set(changes){Object.assign(local,changes);},
     async remove(keys){for(const k of keys) delete local[k];}
   }},
-  downloads:{async download(request){submitted=request;return 17;}}
+  downloads:{async search(){return [];},async download(request){submitted=request;return 17;}}
 };
 const {newer,validateRelease,updateCommand}=await import("../extension/updates.mjs");
 const next={product:"Jiying-Extension",channel:"stable",version:"0.4.17",notes:["下一版"],sha256:"1".repeat(64)};

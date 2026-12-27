@@ -9,7 +9,7 @@
     const [state, change] = React.useState(initial);
     const [pending, setPending] = React.useState("");
     const [error, setError] = React.useState("");
-    const [saved, setSaved] = React.useState(null);
+    const saved=state.savedZip;
     const busy = React.useRef(false);
     const run = React.useCallback(async (action, data) => {
       if (action === "daily") {
@@ -22,7 +22,7 @@
       setError("");
       try {
         const result = await send(action, data);
-        if (action === "download") setSaved({...result, version:data.version});
+        if (action === "download") change(old=>({...old,savedZip:result}));
         else change(result);
       } catch (e) {
         setError(e.message);
@@ -34,12 +34,11 @@
     React.useEffect(() => {
       const read = () => send("read").then(change).catch(() => {});
       const sync = (changes, area) => {
-        if (area === "local" && ["autoCheck","lastCheck","release","offline","skip","reminder"].some(k => changes[k])) read();
+        if (area === "local" && ["autoCheck","lastCheck","release","offline","skip","reminder","updateZip"].some(k => changes[k])) read();
       };
-      const poll = () => { if (document.visibilityState === "visible") run("daily"); };
+      const poll = () => { if (document.visibilityState === "visible") {run("daily");read();} };
       chrome.storage.onChanged.addListener(sync);
       document.addEventListener("visibilitychange", poll);
-      read();
       poll();
       const timer = setInterval(poll, 3600000);
       return () => {
@@ -49,19 +48,29 @@
       };
     }, [run]);
     React.useEffect(() => {
-      if (!saved || saved.done) return;
+      if (!saved) return;
+      let current=true;
       const check = async () => {
         const [file] = await chrome.downloads.search({ id:saved.id });
-        if (file?.state === "complete") setSaved({...saved,done:true});
-        if (!file || file.state === "interrupted") {
-          setSaved(null);
-          setError("更新包下载中断，请重试或在 GitHub 下载。");
+        if(!current)return;
+        const complete=file?.state==="complete";
+        if (!file || file.state==="interrupted" || (complete && !file.exists)) {
+          change(old=>old.savedZip?.id===saved.id?{...old,savedZip:null}:old);
+          if(file?.state==="interrupted")setError("更新包下载中断，请重试或在 GitHub 下载。");
+        }else if(complete!==saved.done || !!file.paused!==saved.paused){
+          change(old=>old.savedZip?.id===saved.id?{...old,savedZip:{...saved,done:complete,paused:!!file.paused}}:old);
         }
       };
-      const listener = delta => { if (delta.id === saved.id && delta.state) check().catch(() => {}); };
+      const listener = delta => { if (delta.id === saved.id && (delta.state||delta.exists||delta.paused)) check().catch(() => {}); };
+      const erased = id => {if(id===saved.id)check().catch(()=>{});};
       chrome.downloads.onChanged.addListener(listener);
+      chrome.downloads.onErased.addListener(erased);
       check().catch(() => {});
-      return () => chrome.downloads.onChanged.removeListener(listener);
+      return () => {
+        current=false;
+        chrome.downloads.onChanged.removeListener(listener);
+        chrome.downloads.onErased.removeListener(erased);
+      };
     },[saved]);
     return { state, pending, run, error, saved };
   }
@@ -75,12 +84,12 @@
     const [expanded, expand] = React.useState(false);
     const open = !held || expanded;
     const [verified, verify] = React.useState("");
-    React.useEffect(() => { verify(""); }, [version]);
+    React.useEffect(() => { verify(""); }, [version,release?.sha256,saved?.id]);
     React.useEffect(() => {
       if (state.badge) document.querySelector(".jy-updates")?.scrollIntoView({block:"nearest"});
     }, []);
     const busy = !!pending;
-    const downloaded = saved && saved.version === version;
+    const downloaded = saved && saved.version === version && saved.sha256===release?.sha256;
     const button = (text, action, style = "", disabled = false) =>
       h("button",{type:"button",className:"jy-btn "+style,disabled:busy || disabled,onClick:action},text);
     const check = () => { expand(true); run("check"); };
@@ -118,9 +127,14 @@
         h("ul",null,...release.notes.map((note,index)=>h("li",{key:index},note))),
         !!active && h("p",{className:"jy-warn",role:"status"},"有 "+active+" 个任务未结束，请完成或取消后再更新。"),
         !downloaded && button("下载新版 ZIP",()=>run("download",{version}),"primary",!!active),
-        downloaded && (!saved.done
+        downloaded && saved.done && h("p",{role:"status"},"本机已有此版本的更新包，可直接使用。"),
+        downloaded && (saved.paused ? button("继续下载更新包",()=>run("download",{version}),"primary",!!active) : !saved.done
           ? h("p",{role:"status"},"正在下载更新包…")
-          : button("打开所在文件夹",()=>chrome.downloads.show(saved.id),"primary")),
+          : button("打开所在文件夹",async()=>{
+              const [item]=await chrome.downloads.search({id:saved.id}).catch(()=>[]);
+              if(item?.exists && item.state==="complete")return chrome.downloads.show(saved.id);
+              run("read");
+            },"primary")),
         h("p",null,"下载完成后解压，覆盖原“即影插件”目录中的文件，再到扩展管理页点“重新加载”。请勿先卸载。"),
         h("details",null,
           h("summary",null,"校验安装包"),

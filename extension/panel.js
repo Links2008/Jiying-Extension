@@ -61,7 +61,7 @@ var mr = {
   },
   hr = { fetch: "正在下载媒体", render: "正在合并音画", export: "正在保存文件" };
 function vr(t) {
-  return [1, 2, 4].includes(Number(t)) ? Number(t) : 4;
+  return [1, 2, 4, 8].includes(Number(t)) ? Number(t) : 8;
 }
 function J1(t = navigator.userAgent) {
   return /\bEdg\//.test(t) ? "edge://settings/downloads" : "chrome://settings/downloads";
@@ -166,7 +166,7 @@ function F1(t, l = Date.now()) {
   let e = t.status === "completed",
     a = ["running", "downloading", "paused"].includes(t.status),
     n = t.kind === "mux" ? t.status === "running" && t.phase === "fetch" : t.status === "downloading",
-    u = t.totalBytes > 0 ? t.totalBytes : Math.max(0, t.expectedBytes || 0),
+    u = e && t.localFile?.bytes>0 ? t.localFile.bytes : t.totalBytes > 0 ? t.totalBytes : Math.max(0, t.expectedBytes || 0),
     i = Math.max(0, t.bytesReceived || 0),
     c =
       n ||
@@ -206,8 +206,20 @@ function F1(t, l = Date.now()) {
   };
 }
 var w = Nt(Al(), 1);
-function Ly({ task: t }) {
+function taskDate(value) {
+  const date=new Date(value);
+  if(!Number.isFinite(date.getTime()) || !value)return {day:"日期未知",clock:"",label:"日期未知"};
+  const pad=n=>String(n).padStart(2,"0");
+  const day=date.getFullYear()+"-"+pad(date.getMonth()+1)+"-"+pad(date.getDate());
+  const now=new Date(),today=now.toDateString();
+  now.setDate(now.getDate()-1);
+  const prefix=date.toDateString()===today?"今天 · ":date.toDateString()===now.toDateString()?"昨天 · ":"";
+  return {day,label:prefix+day,clock:pad(date.getHours())+":"+pad(date.getMinutes()),iso:date.toISOString()};
+}
+function Ly({ task: t, inspection }) {
   let l = F1(t);
+  const file=t.localFile?.state;
+  const progressRef=globalThis.JiyingMotion.useProgress(Rt,t.id,l.active?l.percent:null);
   return (0, w.jsxs)("div", {
     className: "single-task-state " + t.status,
     children: [
@@ -215,7 +227,9 @@ function Ly({ task: t }) {
         children: [
           t.status === "completed" && (0, w.jsx)(qt, { name: "circle-check", size: 14 }),
           " ",
-          l.label,
+          inspection && !inspection.warning ? "上次处理失败，可重试" : l.label,
+          t.status==="completed" && (0,w.jsx)("small",{className:"jy-file-state","data-state":file,
+            children:file==="present"?"本机已有":file==="missing"?"原位置已无文件":"文件状态未知"}),
         ],
       }),
       l.active && l.percent !== null && (0, w.jsxs)("small", { children: [l.percent, "%"] }),
@@ -228,10 +242,12 @@ function Ly({ task: t }) {
           "aria-valuemax": 100,
           "aria-valuenow": l.percent ?? void 0,
           children: (0, w.jsx)("i", {
+            ref:progressRef,
             style: l.percent === null ? void 0 : { transform: `scaleX(${l.percent / 100})` },
           }),
         }),
-      (l.size || l.speed) &&
+      t.status==="completed" && l.size && (0,w.jsx)("small",{className:"jy-file-size",children:l.size}),
+      t.status!=="completed" && (l.size || l.speed) &&
         (0, w.jsxs)("div", {
           className: "task-transfer-line",
           children: [
@@ -241,14 +257,16 @@ function Ly({ task: t }) {
         }),
       l.eta && (0, w.jsxs)("span", { className: "real-task-note", children: ["剩余", l.eta] }),
       t.note && l.active && (0, w.jsx)("span", { className: "real-task-note", children: t.note }),
-      t.error && (0, w.jsx)("p", { className: "real-task-error", role: "alert", children: t.error }),
+      t.error && !inspection && (0, w.jsx)("p", { className: "real-task-error", role: "alert", children: t.error }),
+      inspection && (0,w.jsx)("p",{className:inspection.warning?"real-task-error":"real-task-note",
+        role:"status",children:inspection.message}),
     ],
   });
 }
-function br({ goParse: t, tasks: l, refresh: e, notify: a, error: n, loading: u }) {
-  let [i, c] = (0, Rt.useState)("all"),
-    [f, s] = (0, Rt.useState)(""),
-    [v, g] = (0, Rt.useState)(null),
+function br({ goParse: t, tasks: l, refresh: e, notify: a, error: n, loading: u, filter:i, setFilter:c, query:f, setQuery:s }) {
+  const [inspection,setInspection]=Rt.useState(null);
+  const searchRef=Rt.useRef(null);
+  let [v, g] = (0, Rt.useState)(null),
     [r, m] = (0, Rt.useState)(null),
     [E, S] = (0, Rt.useState)(!1),
     [M, d] = (0, Rt.useState)(""),
@@ -286,7 +304,7 @@ function br({ goParse: t, tasks: l, refresh: e, notify: a, error: n, loading: u 
       let T = document.querySelector('[role="menu"]'),
         B = R.current;
       if (!T || !B) return;
-      let b = document.querySelector(".single-panel-scroll").getBoundingClientRect(),
+      let b = document.querySelector('[data-view="tasks"] .single-panel-scroll').getBoundingClientRect(),
         V = B.getBoundingClientRect(),
         st = T.offsetHeight,
         _ = T.offsetWidth,
@@ -299,9 +317,11 @@ function br({ goParse: t, tasks: l, refresh: e, notify: a, error: n, loading: u 
     }, [v]));
   async function O(T, B) {
     if (!N.current) {
+      if(B==="check-bili" || inspection?.id===T.id)setInspection(null);
       ((N.current = !0), h(T.id), d(""));
       try {
         let b = await pl("control", { id: T.id, action: B });
+        if(B==="check-bili" && b?.message)setInspection({id:T.id,...b});
         if (B.startsWith("delete") && Array.isArray(b))
           for (let V of b)
             for (let st of Object.keys(localStorage))
@@ -331,7 +351,7 @@ function br({ goParse: t, tasks: l, refresh: e, notify: a, error: n, loading: u 
       }
   }
   function U(T, B) {
-    let b = document.querySelector(".single-panel-scroll").getBoundingClientRect(),
+    let b = document.querySelector('[data-view="tasks"] .single-panel-scroll').getBoundingClientRect(),
       V = B.currentTarget.getBoundingClientRect();
     ((R.current = B.currentTarget),
       z({
@@ -357,12 +377,13 @@ function br({ goParse: t, tasks: l, refresh: e, notify: a, error: n, loading: u 
       B[V]?.focus({ preventScroll: !0 });
     }
   }
+  const search=f.trim().toLowerCase();
   let Sl = l.filter(
     (T) =>
       (i === "all" ||
         (i === "active" && ["queued", "running", "downloading", "paused"].includes(T.status)) ||
         (i === "done" && T.status === "completed")) &&
-      T.title.includes(f),
+      (!search || [T.title,T.localFile?.name,taskDate(T.createdAt).day].some(value=>String(value||"").toLowerCase().includes(search))),
   );
   return (0, w.jsxs)("section", {
     children: [
@@ -373,7 +394,7 @@ function br({ goParse: t, tasks: l, refresh: e, notify: a, error: n, loading: u 
             className: "queue-heading",
             children: [
               (0, w.jsx)("h2", { children: "传输队列" }),
-              (0, w.jsxs)("span", { children: ["共 ", l.length, " 项"] }),
+              (0, w.jsxs)("span", { children: ["共 ", Sl.length, " 项"] }),
             ],
           }),
           (0, w.jsx)(sn, { icon: "rotate-clockwise", label: "刷新任务", onClick: e, disabled: u }),
@@ -381,6 +402,8 @@ function br({ goParse: t, tasks: l, refresh: e, notify: a, error: n, loading: u 
       }),
       (0, w.jsx)("div", {
         className: "single-filter",
+        role:"group","aria-label":"筛选传输任务",
+        style:{"--filter-index":i==="active"?1:i==="done"?2:0},
         children: [
           ["all", "全部"],
           ["active", "进行中"],
@@ -388,21 +411,25 @@ function br({ goParse: t, tasks: l, refresh: e, notify: a, error: n, loading: u 
         ].map(([T, B]) =>
           (0, w.jsx)(
             "button",
-            { className: i === T ? "selected" : "", onClick: () => c(T), children: B },
+            { className: i === T ? "selected" : "", "aria-pressed":i===T, onClick: () => c(T), children: B },
             T,
           ),
         ),
       }),
       (0, w.jsxs)("div", {
         className: "search-field single-search",
+        onClick:()=>searchRef.current?.focus(),
         children: [
           (0, w.jsx)(qt, { name: "search", size: 16 }),
           (0, w.jsx)("input", {
             "aria-label": "搜索任务",
+            ref:searchRef,
+            onKeyDown:event=>{if(event.key==="Escape" && !event.nativeEvent.isComposing)s("");},
             value: f,
             onChange: (T) => s(T.target.value),
-            placeholder: "搜索任务",
+            placeholder: "搜索任务、文件名或日期",
           }),
+          f && (0,w.jsx)(sn,{icon:"x",label:"清空搜索",onClick:()=>{s("");searchRef.current?.focus();}}),
         ],
       }),
       n && (0, w.jsx)("p", { className: "inline-error", role: "alert", children: n }),
@@ -444,7 +471,11 @@ function br({ goParse: t, tasks: l, refresh: e, notify: a, error: n, loading: u 
                 !l.length && (0, w.jsx)(dn, { onClick: t, children: "去解析" }),
               ],
             })
-          : Sl.map((T) =>
+          : Sl.flatMap((T,index) => {
+              const date=taskDate(T.createdAt);
+              const first=!index || taskDate(Sl[index-1].createdAt).day!==date.day;
+              return [
+              first && (0,w.jsx)("h3",{className:"jy-task-day",children:date.label},"day-"+T.id),
               (0, w.jsxs)(
                 "article",
                 {
@@ -472,17 +503,22 @@ function br({ goParse: t, tasks: l, refresh: e, notify: a, error: n, loading: u 
                                           : "分辨率未记录",
                                   ],
                                 }),
+                                date.clock && (0,w.jsx)("time",{dateTime:date.iso,title:"创建于 "+date.day+" "+date.clock,
+                                  "aria-label":"创建于 "+date.day+" "+date.clock,children:date.clock}),
                               ],
                             }),
                           ],
                         }),
                       ],
                     }),
-                    (0, w.jsx)(Ly, { task: T }),
+                    (0, w.jsx)(Ly, { task: T, inspection:inspection?.id===T.id &&
+                      ["failed","interrupted"].includes(T.status) ? inspection : null }),
                     (0, w.jsxs)("div", {
                       className: "single-task-actions",
                       children: [
-                        T.status === "completed" && Number.isInteger(T.downloadId)
+                        T.status === "completed" && T.localFile?.state==="missing" && (T.parameters || T.url)
+                          ? (0,w.jsx)("button",{className:"text-button",disabled:!!o,onClick:()=>O(T,"redownload"),children:"重新下载"})
+                          : T.status === "completed" && T.localFile?.state==="present"
                           ? (0, w.jsx)("button", {
                               className: "text-button",
                               onClick: () => O(T, "show"),
@@ -507,6 +543,13 @@ function br({ goParse: t, tasks: l, refresh: e, notify: a, error: n, loading: u 
                                     children: "暂停",
                                   })
                                 : null,
+                        T.parameters?.source==="bilibili" && ["failed","interrupted"].includes(T.status) &&
+                          (0,w.jsx)("button",{
+                            className:"text-button",disabled:!!o,
+                            title:"检查同集同画质的轨道地址，验证通过后更新失效地址，不下载文件",
+                            onClick:()=>O(T,"check-bili"),
+                            children:o===T.id?"检查中…":"检查轨道"
+                          }),
                         T.status === "completed" &&
                           !T.height && T.mediaType !== "audio" &&
                           (0, w.jsxs)("label", {
@@ -538,7 +581,7 @@ function br({ goParse: t, tasks: l, refresh: e, notify: a, error: n, loading: u 
                                 style: y,
                                 onKeyDown: ft,
                                 children: [
-                                  Number.isInteger(T.downloadId) &&
+                                  Number.isInteger(T.downloadId) && (T.status!=="completed" || T.localFile?.state==="present") &&
                                     (0, w.jsx)("button", {
                                       role: "menuitem",
                                       onClick: () => O(T, "show"),
@@ -573,7 +616,8 @@ function br({ goParse: t, tasks: l, refresh: e, notify: a, error: n, loading: u 
                 },
                 T.id,
               ),
-            ),
+              ];
+            }),
       r &&
         (0, w.jsxs)(Z1, {
           title: "清除下载记录",
@@ -595,7 +639,7 @@ function br({ goParse: t, tasks: l, refresh: e, notify: a, error: n, loading: u 
             (0, w.jsx)("p", { className: "delete-task-title", children: r.title }),
             (0, w.jsx)("p", { children: "仅清除即影中的记录，会保留本地视频。" }),
             r.status === "completed" &&
-              Number.isInteger(r.downloadId) &&
+              r.localFile?.state==="present" &&
               (0, w.jsxs)("label", {
                 className: "delete-file-choice",
                 children: [
@@ -626,10 +670,10 @@ function $1(t) {
   try {
     let l = new URL(t);
     return (
-      (["x.com", "www.x.com", "twitter.com", "www.twitter.com", "mobile.twitter.com"].includes(
+      (["x.com", "www.x.com", "mobile.x.com","m.x.com","twitter.com", "www.twitter.com", "mobile.twitter.com","m.twitter.com"].includes(
         l.hostname,
       ) &&
-        l.pathname.match(/^\/(?:[\w]+\/status|i\/web\/status)\/(\d{1,20})(?:\/|$)/)?.[1]) ||
+        l.pathname.match(/^\/(?:[\w]+\/status(?:es)?|i\/web\/status)\/(\d{1,20})(?:\/|$)/i)?.[1]) ||
       null
     );
   } catch {
@@ -643,6 +687,7 @@ function I1(t) {
     .sort(
       (e, a) =>
         +!!a.downloadable - +!!e.downloadable ||
+        (e.source==="x" && a.source==="x" ? (e.part||1)-(a.part||1) : 0) ||
         l(a) - l(e) ||
         (a.fps || 0) - (e.fps || 0) ||
         (a.bitrate || 0) - (e.bitrate || 0),
@@ -697,6 +742,29 @@ function pr({ select: t, selectedUrl: l, invalidate: e, batch, audioOnly }) {
     M = (0, Yt.useRef)(!1),
     d = (0, Yt.useRef)({ select: t, invalidate: e });
   d.current = { select: t, invalidate: e };
+  const page=(0,Yt.useRef)(null);
+  // 只结束本侧栏发起的读取，延迟送达的停止消息不能打断新的页面。
+  function detach() {
+    const previous=page.current;
+    page.current=null;
+    if (!previous?.sessionId) return Promise.resolve();
+    return pl("sniff-stop",previous);
+  }
+  function beginScan() {
+    if (!page.current) throw Error("当前页面已变化，请重新读取。");
+    page.current.sessionId=crypto.randomUUID();
+    return pl("sniff-start",page.current);
+  }
+  // 手工输入和读取当前页分开。切页只清空页面产生的候选资源，不清空用户的粘贴内容。
+  function resetPage() {
+    if (!page.current || r.current==="batch") return;
+    detach().catch(()=>{});
+    M.current=false;
+    m.current++;
+    r.current="draft";
+    E.current="";
+    h();i("");n({items:[]});v("");f(false);
+  }
   let o = (0, Yt.useRef)(!1);
   function h() {
     ((S.current = null), (o.current = !1), d.current.invalidate());
@@ -711,7 +779,6 @@ function pr({ select: t, selectedUrl: l, invalidate: e, batch, audioOnly }) {
       (b = { ...b, items: I1(b.items) }),
       b.items.length && (M.current = !0),
       n(b),
-      b.enabled && i(b.pageUrl || ""),
       S.current && !b.items.some((V) => V.url === S.current && V.downloadable) && h(),
       !o.current)
     ) {
@@ -727,27 +794,52 @@ function pr({ select: t, selectedUrl: l, invalidate: e, batch, audioOnly }) {
       V = !0;
       let Y = m.current;
       try {
-        let gt = await pl("sniff-status");
-        b && Y === m.current && r.current === "live" && z(gt);
+        const [tab]=await chrome.tabs.query({active:true,currentWindow:true});
+        if (!b || Y!==m.current || r.current!=="live") return;
+        if (page.current && (tab?.id!==page.current.tabId || tab?.url!==page.current.pageUrl)) {resetPage();return;}
+        let gt = await pl("sniff-status",tab?{windowId:tab.windowId,tabId:tab.id,pageUrl:tab.url}:{});
+        if (b && Y===m.current && r.current==="live") {
+          if (gt.enabled) page.current={tabId:gt.tabId,windowId:gt.windowId,pageUrl:gt.pageUrl,sessionId:gt.sessionId};
+          else if (page.current) {resetPage();return;}
+          z(gt);
+        }
       } catch (gt) {
         b && Y === m.current && v(gt.message);
       } finally {
         V = !1;
       }
     }
+    const activated=info=>{
+      if (page.current?.windowId===info.windowId && page.current.tabId!==info.tabId) resetPage();
+    };
+    const changed=(id,delta)=>{
+      if (page.current?.tabId===id && ((delta.url && delta.url!==page.current.pageUrl) ||
+          (!delta.url && delta.status==="loading"))) resetPage();
+    };
+    const removed=id=>{if (page.current?.tabId===id) resetPage();};
+    chrome.tabs.onActivated.addListener(activated);
+    chrome.tabs.onUpdated.addListener(changed);
+    chrome.tabs.onRemoved.addListener(removed);
     st();
-    let _ = setInterval(st, 1500);
+    let _ = setInterval(st, 1200);
     return () => {
+      chrome.tabs.onActivated.removeListener(activated);
+      chrome.tabs.onUpdated.removeListener(changed);
+      chrome.tabs.onRemoved.removeListener(removed);
       ((b = !1), clearInterval(_));
     };
   }, []);
   function R(b) {
     if (batch.busy) return;
+    detach().catch(()=>{});
+    if (!b.trim()) M.current=false;
     batch.clear();
     (m.current++, (r.current = "draft"), i(b), n({ items: [] }), v(""), f(!1), h());
   }
   async function N(b = u, V, expandList=false) {
     if (c || batch.busy) return;
+    detach().catch(()=>{});
+    if (!b.trim()) i("");
     const previous=a.playlist && expandList ? batch.rows : null;
     batch.clear();
     let st = ++m.current;
@@ -793,6 +885,12 @@ function pr({ select: t, selectedUrl: l, invalidate: e, batch, audioOnly }) {
       if (st !== m.current) return;
       let [gt] = await chrome.tabs.query({ active: !0, currentWindow: !0 }),
         fl = P1(_ || gt?.url);
+      if (st!==m.current) return;
+      if (!_) {
+        if (!gt?.id || !/^https?:\/\//.test(gt.url||""))
+          throw Error("请切换到包含视频的普通网页后再读取。");
+        page.current={tabId:gt.id,windowId:gt.windowId,pageUrl:gt.url};
+      }
       const playlistUrl=globalThis.JiyingBatch.playlistLink(_ || gt?.url);
       if (playlistUrl && (expandList || !fl)) {
         const {entries,...playlist}=await pl("resolve-playlist",{url:playlistUrl});
@@ -814,15 +912,23 @@ function pr({ select: t, selectedUrl: l, invalidate: e, batch, audioOnly }) {
           });
         } catch (error) {
           if (_ || !supportedPage || st !== m.current || /编号不符|未找到同一作品/.test(error.message)) throw error;
-          const page = await pl("sniff-start");
-          if (st === m.current) {r.current="live"; z(page); v("公开信息不可用，已切换为读取当前页。");}
+          const live = await beginScan();
+          if (st === m.current) {r.current="live"; z(live); v(live.enabled?"公开信息不可用，已切换为读取当前页。":"页面已变化，请重新读取。");}
           return;
+        }
+        if (st===m.current && page.current) {
+          const [latest]=await chrome.tabs.query({active:true,currentWindow:true});
+          if(st!==m.current) return;
+          if(latest?.id!==gt.id || latest?.url!==gt.url){resetPage();return;}
         }
         st === m.current && ((r.current = "direct"), z(Zl));
         return;
       }
-      let mn = await pl("sniff-start");
-      st === m.current && ((r.current = "live"), z(mn));
+      let mn = await beginScan();
+      if(st===m.current) {
+        r.current="live"; z(mn);
+        if(!mn.enabled) v("当前网页发生变化，请重新读取。");
+      }
     } catch (_) {
       if (st === m.current && previous) {
         r.current="batch";
@@ -835,13 +941,14 @@ function pr({ select: t, selectedUrl: l, invalidate: e, batch, audioOnly }) {
     }
   }
   async function O() {
-    (m.current++, (r.current = "draft"), f(!0));
+    const token=++m.current;
+    r.current="draft";
+    M.current=false;
+    n({items:[]});h();v("");f(false);
     try {
-      (await pl("sniff-stop"), n({ items: [] }), h());
+      await detach();
     } catch (b) {
-      v(b.message);
-    } finally {
-      f(!1);
+      if(token===m.current) v(b.message);
     }
   }
   let original="";
@@ -856,6 +963,7 @@ function pr({ select: t, selectedUrl: l, invalidate: e, batch, audioOnly }) {
   let X = a.items,
     U = X.some((b) => b.pair || b.source),
     ft = U ? X.filter((b) => b.pair || b.source) : X,
+    multiX = ft[0]?.source==="x" && ft.some(item=>item.part!==ft[0].part),
     Sl = U ? X.filter((b) => !ft.includes(b)) : [],
     T = (b) =>
       (0, C.jsxs)(
@@ -875,6 +983,7 @@ function pr({ select: t, selectedUrl: l, invalidate: e, batch, audioOnly }) {
   try {
     B = new URL(a.pageUrl).hostname;
   } catch {}
+  globalThis.JiyingMotion.useParse(Yt,g,M.current,batch.rows.length?"batch":X.length?(a.postAttempt||a.pageUrl||"result"):"");
   return (0, C.jsxs)("section", {
     className: "desktop-parse " + (M.current ? "has-result" : ""),
     children: [
@@ -918,7 +1027,7 @@ function pr({ select: t, selectedUrl: l, invalidate: e, batch, audioOnly }) {
           (0, C.jsx)("button", {
             type: "submit",
             disabled: c || batch.busy || !!batch.rows.length,
-            children: c ? "解析中\u2026" : batch.rows.length ? batch.rows.length+" 项" : X.length ? "重新解析" : u.trim() ? "解析" : "读取当前页",
+            children: c ? "解析中\u2026" : batch.rows.length ? batch.rows.length+" 项" : !u.trim() ? "读取当前页" : X.length ? "重新解析" : "解析",
           }),
         ],
       }),
@@ -928,8 +1037,9 @@ function pr({ select: t, selectedUrl: l, invalidate: e, batch, audioOnly }) {
           (0,C.jsx)("button",{type:"button",disabled:c,onClick:()=>N(u,undefined,true),children:"展开播放列表"})
         ]}),
       s && (0, C.jsx)("p", { className: "inline-error", role: "alert", children: s }),
-      original && (0,C.jsxs)("div",{className:"jy-parts jy-row",children:[
-        (0,C.jsx)("button",{type:"button",onClick:()=>chrome.tabs.create({url:original}),children:"打开原作品"}),
+      u.trim() && !batch.rows.length && (0,C.jsxs)("div",{className:"jy-parts jy-row",children:[
+        original ? (0,C.jsx)("button",{type:"button",onClick:()=>chrome.tabs.create({url:original}),children:"打开原作品"}) :
+          (0,C.jsx)("span",{children:"使用其他网页的视频"}),
         (0,C.jsx)("button",{type:"button",disabled:c,onClick:()=>{i("");N("");},children:"读取当前页"})
       ]}),
       batch.rows.length > 0 && (0,C.jsx)(globalThis.JiyingBatch.List,{
@@ -1066,7 +1176,9 @@ function pr({ select: t, selectedUrl: l, invalidate: e, batch, audioOnly }) {
                                 className: "meaning",
                                 title: b.name,
                                 children: b.downloadable
-                                  ? b === ft[0] && b.height > 0
+                                  ? multiX
+                                    ? "视频 "+b.part+(ft.find(item=>item.part===b.part)===b?" · 最高画质":"")
+                                  : b === ft[0] && b.height > 0
                                     ? "最高画质"
                                     : b.height >= 4320
                                       ? "8K"
@@ -1140,6 +1252,10 @@ function Xy() {
   const batch = globalThis.JiyingBatch.useBatch($, pl);
   const batching = batch.rows.length > 0;
   const [range,setRange]=$.useState(null);
+  const [filter,setFilter]=$.useState("all"), [query,setQuery]=$.useState("");
+  const pane=$.useRef("download"), scroll=$.useRef({download:0,tasks:0,settings:0});
+  const [departing,setDeparting]=$.useState(null);
+  const [dismiss,setDismiss]=$.useState(false);
   let t = (0, $.useRef)(!1),
     [l, e] = (0, $.useState)(vr(localStorage.getItem("jy-download-threads"))),
     [a, n] = (0, $.useState)("download"),
@@ -1156,8 +1272,10 @@ function Xy() {
     O = (0, $.useRef)(null),
     X = (0, $.useRef)(0),
     U = (0, $.useRef)(!1),
-    ft = (0, $.useCallback)((_, Y = !1) => E({ message: _, danger: Y }), []);
+    ft = (0, $.useCallback)((_, Y = !1) => {setDismiss(false);E({message:_,danger:Y});}, []);
   const clipInfo=globalThis.JiyingClip.state(S,range);
+  const [duplicate,setDuplicate]=$.useState(null);
+  $.useEffect(()=>{setDuplicate(null);},[a,S?.url,S?.audioOnly,clipInfo.clip?.start,clipInfo.clip?.end,batching]);
   function Sl(_) {
     (y(_ === "ask"), localStorage.setItem("jy-save-mode", _));
   }
@@ -1174,7 +1292,11 @@ function Xy() {
     let Y = _?.quiet === !0;
     Y || v(!0);
     try {
-      f(await pl("tasks"));
+      const files=pane.current==="tasks";
+      const items=await pl("tasks",{files,refresh:!Y});
+      if(!files && pane.current==="tasks")f(await pl("tasks",{files:true}));
+      else f(items);
+      if(!Y)r("");
     } catch (gt) {
       r(gt.message);
     } finally {
@@ -1214,18 +1336,29 @@ function Xy() {
     }, [z]),
     (0, $.useEffect)(() => {
       if (!m) return;
-      let _ = setTimeout(() => E(null), 4500);
-      return () => clearTimeout(_);
+      let remove;
+      const timer=setTimeout(()=>{
+        if(!globalThis.JiyingMotion.enabled()){E(null);return;}
+        setDismiss(true);
+        remove=setTimeout(()=>E(null),150);
+      },4500);
+      return ()=>{clearTimeout(timer);clearTimeout(remove);};
     }, [m]),
     (0, $.useLayoutEffect)(() => {
-      N.current && (N.current.scrollTop = 0);
+      pane.current=a;
+      if(a==="tasks")B({quiet:true});
+      const stage=N.current,request=X.current;
+      const body=stage.querySelector('[data-view="'+a+'"] .single-panel-scroll');
+      body.scrollTop=scroll.current[a]||0;
+      const measure=()=>body.style.setProperty("--scrollbar-space",body.offsetWidth-body.clientWidth+"px");
+      const observer=new ResizeObserver(measure);
+      observer.observe(body);
+      measure();
+      globalThis.JiyingMotion.play(stage,O.current,()=>{
+        if(X.current===request)setDeparting(null);
+      });
+      return ()=>observer.disconnect();
     }, [a]),
-    (0, $.useLayoutEffect)(() => {
-      let _ = N.current,
-        Y = () => _.style.setProperty("--scrollbar-space", _.offsetWidth - _.clientWidth + "px"),
-        gt = new ResizeObserver(Y);
-      return (gt.observe(_), Y(), () => gt.disconnect());
-    }, []),
     (0, $.useEffect)(() => {
       let _ = () => (document.documentElement.dataset.input = "pointer"),
         Y = () => (document.documentElement.dataset.input = "keyboard");
@@ -1237,38 +1370,51 @@ function Xy() {
         }
       );
     }, []));
-  function b(_) {
-    let Y = ++X.current;
-    O.current?.skipTransition();
-    let gt = () => {
-      (n(_), r(""));
-    };
-    if (
-      !document.startViewTransition ||
-      matchMedia("(prefers-reduced-motion: reduce)").matches ||
-      document.documentElement.dataset.input === "keyboard"
-    ) {
-      gt();
-      return;
-    }
-    let fl = document.startViewTransition(() => {
-      Y === X.current && (0, ah.flushSync)(gt);
+  function b(next) {
+    const prev=pane.current;
+    if(prev===next)return;
+    const stage=N.current;
+    scroll.current[prev]=stage.querySelector('[data-view="'+prev+'"] .single-panel-scroll').scrollTop;
+    if(next==="settings")scroll.current.settings=0;
+    X.current++;
+    const plan=globalThis.JiyingMotion.capture(stage,next);
+    O.current=plan;
+    // 同帧提交导航高亮与页面，反向时可直接读取尚未结束的动画。
+    (0,ah.flushSync)(()=>{
+      setDeparting(plan?.leaving?.key||null);
+      n(next);r("");
     });
-    ((O.current = fl),
-      fl.ready.catch(() => {}),
-      fl.finished
-        .catch(() => {})
-        .finally(() => {
-          O.current === fl && (O.current = null);
-        }));
   }
-  async function V() {
+  function renderPage(key,children,footer=null) {
+    const active=a===key;
+    return (0,A.jsxs)("div",{
+      className:"panel-page",
+      "data-view":key,
+      "data-active":active,
+      "aria-hidden":!active,
+      hidden:!active && departing!==key,
+      children:[
+        (0,A.jsx)("div",{className:"single-panel-scroll",children}),
+        footer
+      ]
+    },key);
+  }
+  function showNewTasks(request) {
+    // 解析或提交期间用户已离开时，保留当前页面，避免旧请求完成后把页面切走。
+    if (request!==X.current || pane.current!=="download") return;
+    setFilter("all");
+    setQuery("");
+    scroll.current.tasks=0;
+    b("tasks");
+  }
+  async function V(allowDuplicateOf) {
+    const request=X.current;
     if (batching) {
       const result = await batch.submit(h, l);
       if (result) {
         await B();
         ft(result.summary, !!result.failed);
-        if (result.success && !result.failed && !result.stopped) b("tasks");
+        if (result.success && !result.failed && !result.stopped && !result.skipped) showNewTasks(request);
       }
       return;
     }
@@ -1281,11 +1427,16 @@ function Xy() {
               !(await chrome.permissions.request({origins:[link.protocol+"//"+link.hostname+"/*"]})))
             throw Error("截取需要在浏览器内读取原视频，请允许访问该站点。");
         }
-        (S.pair || S.source === "youtube" || S.requiresMux
-          ? await pl("sniff-download", { url: S.url, saveAs: h, threads: l, audioOnly: !!S.audioOnly,clip:clipInfo.clip })
-          : await pl("download", { ...S, title: S.name, captured: !0, saveAs: h, threads: l,clip:clipInfo.clip }),
-          await B(),
-          b("tasks"));
+        const options={saveAs:h,threads:l,clip:clipInfo.clip,allowDuplicateOf};
+        const result=S.pair || S.source === "youtube" || S.requiresMux
+          ? await pl("sniff-download",{url:S.url,audioOnly:!!S.audioOnly,...options})
+          : await pl("download",{...S,title:S.name,captured:true,...options});
+        await B();
+        if(result?.duplicate){
+          if(result.duplicate.active){ft("相同任务已在传输队列中。");showNewTasks(request);}
+          else if(request===X.current && pane.current==="download")
+            setDuplicate({...result.duplicate,source:S.url,clip:JSON.stringify(clipInfo.clip),audio:!!S.audioOnly});
+        }else showNewTasks(request);
       } catch (_) {
         r(_.message);
       } finally {
@@ -1298,6 +1449,23 @@ function Xy() {
     className: "single-panel actual-panel",
     "aria-label": "即影独立插件",
     children: [
+      duplicate && a==="download" && duplicate.source===S?.url && duplicate.clip===JSON.stringify(clipInfo.clip) &&
+        duplicate.audio===!!S?.audioOnly && (0,A.jsxs)(Z1,{
+          title:"本机已有这个文件",onClose:()=>setDuplicate(null),
+          actions:(0,A.jsxs)(A.Fragment,{children:[
+            (0,A.jsx)(dn,{onClick:()=>{const id=duplicate.id;setDuplicate(null);V(id);},children:"仍要下载"}),
+            (0,A.jsx)(dn,{className:"primary",onClick:async()=>{
+              try{await pl("control",{id:duplicate.id,action:"show"});}
+              catch(error){ft(error.message,true);}
+              finally{setDuplicate(null);}
+            },children:"显示文件"})
+          ]}),
+          children:[
+            (0,A.jsx)("p",{className:"delete-task-title",children:duplicate.name||duplicate.title}),
+            (0,A.jsx)("p",{children:[taskDate(duplicate.createdAt).day,taskDate(duplicate.createdAt).clock,"·",Ol(duplicate.bytes)].join(" ")}),
+            (0,A.jsx)("p",{children:"再次下载会另存一份，保留原文件。"})
+          ]
+        }),
       (0, A.jsxs)("header", {
         className: "single-panel-header",
         children: [
@@ -1346,13 +1514,11 @@ function Xy() {
           ),
         ],
       }),
-      (0, A.jsxs)("main", {
-        className: "single-panel-scroll",
-        ref: N,
-        children: [
-          (0, A.jsx)("div", {
-            hidden: a !== "download",
-            children: (0, A.jsx)(pr, {
+      (0,A.jsxs)("main",{className:"panel-stage","data-pane":a,ref:N,children:[
+        renderPage("download",(0,A.jsxs)("div",{
+          className:"parse-content",
+          children:[
+            (0, A.jsx)(pr, {
               batch,
               audioOnly: !!S?.audioOnly,
               invalidate: () => {
@@ -1364,23 +1530,81 @@ function Xy() {
                 (M(_), r(""));
               },
             }),
-          }),
-          a==="download" && !batching && clipInfo.available && (0,A.jsx)(globalThis.JiyingClip.Editor,{
-            React:$,info:clipInfo,range,change:setRange
-          }),
-          a === "download" &&
-            g &&
-            (0, A.jsx)("p", { className: "inline-error", role: "alert", children: g }),
-          a === "tasks" &&
+            !batching && clipInfo.available && (0,A.jsx)(globalThis.JiyingClip.Editor,{
+              React:$,info:clipInfo,range,change:setRange
+            }),
+            a==="download" && g && (0,A.jsx)("p",{className:"inline-error",role:"alert",children:g})
+          ]
+        }),(0, A.jsx)("footer", {
+        className: "single-panel-footer " + ((!S && !batching) ? "quiet" : ""),
+        children:
+          (a==="download" || departing==="download")
+            ? (0, A.jsxs)(A.Fragment, {
+                children: [
+                  (0, A.jsxs)("div", {
+                    className: "selection-summary",
+                    children: [
+                      (0, A.jsx)("span", { children: S ? "已选资源 \xB7 " + S.format : "尚未选择视频" }),
+                      (0, A.jsx)("strong", { children: S?.name || "解析视频后可选择画质" }),
+                    ],
+                  }),
+                  (0, A.jsxs)("div", {
+                    className: "location-setting",
+                    children: [
+                      (0, A.jsx)("label", { htmlFor: "save-location", children: "保存位置" }),
+                      (0, A.jsxs)("select", {
+                        id: "save-location",
+                        "aria-label": "下载保存位置",
+                        value: h ? "ask" : "default",
+                        onChange: (_) => Sl(_.target.value),
+                        children: [
+                          (0, A.jsx)("option", { value: "default", children: "默认目录 / 即影" }),
+                          (0, A.jsx)("option", { value: "ask", children: "每次选择文件夹\u2026" }),
+                        ],
+                      }),
+                      (0, A.jsx)("button", {
+                        type: "button",
+                        "aria-label": "更改默认目录",
+                        onClick: T,
+                        children: "更改",
+                      }),
+                    ],
+                  }),
+                  (0, A.jsxs)(dn, {
+                    className: "primary",
+                    icon: d ? "loader-2" : "download",
+                      disabled: batching ? batch.busy || !batch.selected.length : d || !S || !!clipInfo.error,
+                    onClick: () => V(),
+                    children: [
+                        batching ? (batch.busy ? "正在提交…" : "下载选中项（"+batch.selected.length+"）") :
+                        d
+                        ? "正在提交\u2026"
+                          : clipInfo.available && range ? "下载所选片段 MP4" : S?.audioOnly ? "下载原音轨 M4A" : S?.directAudio ? "下载 "+S.format+" 音频" : S?.pair || S?.source === "youtube" || S?.requiresMux
+                          ? "下载 " + S.format.replace(/(\d)P/, "$1p") + " MP4"
+                          : "下载文件",
+                      !range && (S?.size > 0 || S?.estimatedSize > 0) &&
+                        (0, A.jsxs)("small", {
+                          className: "save-bytes",
+                          children: [S.size ? "" : "约 ", Ol(S.size || S.estimatedSize)],
+                        }),
+                    ],
+                  }),
+                ],
+              })
+            : (0, A.jsx)("p", { children: "即影 \xB7 视频下载" }),
+      })),
+        renderPage("tasks",(a==="tasks" || departing==="tasks") &&
             (0, A.jsx)(br, {
               goParse: () => b("download"),
               tasks: c,
+              filter,setFilter,query,setQuery,
               loading: s,
               error: g,
               refresh: B,
               notify: ft,
-            }),
-          a === "settings" &&
+            })
+        ),
+        renderPage("settings",(a==="settings" || departing==="settings") &&
             (0, A.jsxs)("section", {
               children: [
                 (0, A.jsx)("div", {
@@ -1457,14 +1681,15 @@ function Xy() {
                             (e(Y), localStorage.setItem("jy-download-threads", String(Y)));
                           },
                           children: [
-                            (0, A.jsx)("option", { value: "4", children: "自动 \xB7 最多 4 路" }),
+                            (0, A.jsx)("option", { value: "8", children: "自动提速 · 最多 8 路" }),
+                            (0, A.jsx)("option", { value: "4", children: "最多 4 路" }),
                             (0, A.jsx)("option", { value: "2", children: "最多 2 路" }),
                             (0, A.jsx)("option", { value: "1", children: "单连接" }),
                           ],
                         }),
                       ],
                     }),
-                    (0, A.jsx)("p", { children: "自动按实际速度选择连接方式，保留原始画质。" }),
+                    (0, A.jsx)("p", { children: "按文件大小和来源能力自动分配连接。遇到限流会退让，不支持分片时使用单连接。" }),
                   ],
                 }),
                 (0, A.jsxs)("div", {
@@ -1478,70 +1703,13 @@ function Xy() {
                 }),
                 (0, A.jsx)(globalThis.JiyingUpdates.Section, { React: $, update, active: st }),
               ],
-            }),
-        ],
-      }),
-      (0, A.jsx)("footer", {
-        className: "single-panel-footer " + (a !== "download" || (!S && !batching) ? "quiet" : ""),
-        children:
-          a === "download"
-            ? (0, A.jsxs)(A.Fragment, {
-                children: [
-                  (0, A.jsxs)("div", {
-                    className: "selection-summary",
-                    children: [
-                      (0, A.jsx)("span", { children: S ? "已选资源 \xB7 " + S.format : "尚未选择视频" }),
-                      (0, A.jsx)("strong", { children: S?.name || "解析视频后可选择画质" }),
-                    ],
-                  }),
-                  (0, A.jsxs)("div", {
-                    className: "location-setting",
-                    children: [
-                      (0, A.jsx)("label", { htmlFor: "save-location", children: "保存位置" }),
-                      (0, A.jsxs)("select", {
-                        id: "save-location",
-                        "aria-label": "下载保存位置",
-                        value: h ? "ask" : "default",
-                        onChange: (_) => Sl(_.target.value),
-                        children: [
-                          (0, A.jsx)("option", { value: "default", children: "默认目录 / 即影" }),
-                          (0, A.jsx)("option", { value: "ask", children: "每次选择文件夹\u2026" }),
-                        ],
-                      }),
-                      (0, A.jsx)("button", {
-                        type: "button",
-                        "aria-label": "更改默认目录",
-                        onClick: T,
-                        children: "更改",
-                      }),
-                    ],
-                  }),
-                  (0, A.jsxs)(dn, {
-                    className: "primary",
-                    icon: d ? "loader-2" : "download",
-                      disabled: batching ? batch.busy || !batch.selected.length : d || !S || !!clipInfo.error,
-                    onClick: V,
-                    children: [
-                        batching ? (batch.busy ? "正在提交…" : "下载选中项（"+batch.selected.length+"）") :
-                        d
-                        ? "正在提交\u2026"
-                          : clipInfo.available && range ? "下载所选片段 MP4" : S?.audioOnly ? "下载原音轨 M4A" : S?.directAudio ? "下载 "+S.format+" 音频" : S?.pair || S?.source === "youtube" || S?.requiresMux
-                          ? "下载 " + S.format.replace(/(\d)P/, "$1p") + " MP4"
-                          : "下载文件",
-                      !range && (S?.size > 0 || S?.estimatedSize > 0) &&
-                        (0, A.jsxs)("small", {
-                          className: "save-bytes",
-                          children: [S.size ? "" : "约 ", Ol(S.size || S.estimatedSize)],
-                        }),
-                    ],
-                  }),
-                ],
-              })
-            : (0, A.jsx)("p", { children: "即影 \xB7 视频下载" }),
-      }),
+            })
+        ),
+      ]}),
       m &&
         (0, A.jsxs)("div", {
           className: "single-notice " + (m.danger ? "danger-text" : ""),
+          "data-dismiss":dismiss||undefined,
           role: "status",
           children: [
             (0, A.jsx)(qt, { name: m.danger ? "alert-circle" : "circle-check", size: 16 }),

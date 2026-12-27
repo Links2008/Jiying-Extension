@@ -1,4 +1,15 @@
 const temporary = new Set([408, 425, 429, 500, 502, 503, 504]);
+export const minParallelBytes=2*1024*1024;
+export function connectionLimit(value) {
+  return [1,2,4,8].includes(Number(value))?Number(value):8;
+}
+// 每路至少分配约 1 MiB。普通 HTTP 保留六个连接，支持多路复用时可开到八路。
+export function planRanges(bytes,threads,protocol="") {
+  const cap=protocol.startsWith("http/1")?6:8;
+  const lanes=Math.min(connectionLimit(threads),cap,Math.max(1,Math.floor(bytes/1048576)));
+  const partSize=Math.min(Math.floor(32*1048576/lanes),8*1048576,Math.ceil(bytes/lanes));
+  return {lanes,partSize};
+}
 
 function pause(ms, signal) {
   signal.throwIfAborted();
@@ -25,6 +36,7 @@ export async function fetchPart(url, options) {
   let highWater = 0;
   for (let attempt = 0; ; attempt++) {
     if (checkpoint) await checkpoint();
+    if (options.cooldown) await options.cooldown();
     signal.throwIfAborted();
     const idle = new AbortController();
     let timer, reader, error;
@@ -44,7 +56,13 @@ export async function fetchPart(url, options) {
       if (temporary.has(response.status)) {
         const hint = headers.get("retry-after");
         const delay = hint && /^\d+$/.test(hint) ? Number(hint) * 1000 : (Date.parse(hint) - Date.now()) || 0;
-        if (delay > 15000) throw Error("来源暂时限流，请稍后重试。");
+        if (response.status===429 || delay>0) {
+          const backoff=Math.max(delay||0,1000*2**attempt);
+          options.onThrottle?.(backoff);
+          if (delay>15000 || attempt>=2)
+            throw Object.assign(Error("来源暂时限流，请稍后重试。"),{rateLimited:true});
+          throw retryable("来源暂时限流，正在降低并发。",backoff);
+        }
         throw retryable("服务器暂时不可用（" + response.status + "）", delay);
       }
       const plain = !headers.has("content-encoding") || headers.get("content-encoding") === "identity";
@@ -75,7 +93,8 @@ export async function fetchPart(url, options) {
         if (received > highWater) {
           const delta = received - highWater;
           highWater = received;
-          await progress?.(delta);
+          const pending=progress?.(delta);
+          if (pending) await pending;
         }
       }
       if (!received || (expected && received !== expected)) throw retryable("分片提前结束。");
@@ -109,28 +128,35 @@ export async function rangedDownload(file, url, range, threads, signal, report, 
   signal.throwIfAborted();
   const stop = new AbortController();
   const combined = AbortSignal.any([signal, stop.signal]);
-  // 大文件按 8 MiB 切片，四路同时读取时最多保留四个待写缓冲区。
-  const partSize = Math.min(8 * 1024 * 1024, Math.ceil((range.size - offset) / threads));
-  const lanes = Math.min(threads, Math.ceil((range.size - offset) / partSize));
+  // 跨连接共享 32 MiB 的分片预算，限流后未分配的分片由较少的连接继续。
+  const {partSize,lanes}=planRanges(range.size-offset,threads,range.protocol);
+  let activeLimit=lanes, resumeAt=0;
+  function slowDown(ms) {
+    if (Date.now()>=resumeAt) activeLimit=Math.max(1,Math.floor(activeLimit/2));
+    resumeAt=Math.max(resumeAt,Date.now()+ms);
+  }
+  async function waitForServer() {
+    while (resumeAt>Date.now()) await pause(resumeAt-Date.now(),combined);
+  }
   let next = offset, written = offset, received = offset, last = 0, failure, stream;
-  async function progress(count) {
+  function progress(count) {
     received += count;
     if (Date.now() - last >= 350 && received < range.size) {
       last = Date.now();
-      await report(received, range.size, lanes);
+      return report(received, range.size, activeLimit);
     }
   }
-  async function worker() {
+  async function worker(_,index) {
     try {
       for (;;) {
         combined.throwIfAborted();
         const start = next;
-        if (start >= range.size) return;
+        if (start >= range.size || index>=activeLimit) return;
         next += partSize;
         const end = Math.min(start + partSize, range.size) - 1;
         const bytes = await schedule(() => fetchPart(url, {
           signal: combined, limit: end - start + 1, range: { ...range, start, end },
-          credentials, checkpoint, progress
+          credentials, checkpoint, progress, cooldown:waitForServer,onThrottle:slowDown
         }));
         await checkpoint();
         combined.throwIfAborted();
@@ -152,7 +178,7 @@ export async function rangedDownload(file, url, range, threads, signal, report, 
     stream = null;
     const result = await file.getFile();
     if (result.size !== range.size) throw Error("合并后的文件长度不正确");
-    await report(range.size, range.size, lanes);
+    await report(range.size, range.size, activeLimit);
     return result;
   } finally {
     stop.abort();

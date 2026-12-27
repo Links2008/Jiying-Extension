@@ -5,6 +5,42 @@ const storage = chrome.storage.local;
 const current = chrome.runtime.getManifest().version;
 const keys = ["autoCheck", "lastCheck", "lastTry", "release", "skip", "reminder", "offline"];
 let checking;
+const pendingZips=new Map();
+
+function packageInfo(release) {
+  const filename="Jiying-Extension-"+release.version+".zip";
+  return {filename,url:releases+"/download/v"+release.version+"/"+filename};
+}
+
+// 用官方发布地址查找本机下载，兼容旧版未记录编号的更新包。仅同名的文件不能作为更新包。
+async function findPackage(release,resume=false) {
+  const {filename,url}=packageInfo(release);
+  const {updateZip}=await storage.get(["updateZip"]);
+  const prior=updateZip?.version===release.version?updateZip:null;
+  const rows=await chrome.downloads.search({url,orderBy:["-startTime"],limit:50});
+  const valid=rows.filter(item=>item.url===url && (!prior || item.id!==prior.id || prior.sha256===release.sha256));
+  const done=valid.find(item=>item.state==="complete" && item.exists===true &&
+    (item.fileSize>0 || item.bytesReceived>0) && /\.zip$/i.test(item.filename||""));
+  let file=done||valid.find(item=>item.state==="in_progress");
+  if(!file && resume)file=valid.find(item=>item.id===prior?.id && item.canResume && item.state==="interrupted");
+  if(!file)return null;
+  if(resume && file.id===prior?.id && file.canResume && (file.paused || file.state==="interrupted"))
+    await chrome.downloads.resume(file.id);
+  return {id:file.id,filename,version:release.version,sha256:release.sha256,done:!!done,reused:true,
+    paused:!!file.paused && !resume};
+}
+
+async function downloadPackage(release,activeCount){
+  const {version,sha256}=release;
+  if(await activeCount())throw Error("请先完成或取消队列中的任务，再下载更新。");
+  const found=await findPackage(release,true);
+  if(found)return found;
+  const {filename,url}=packageInfo(release);
+  // 丢失下载记录时若目标位置仍有同名文件，由用户决定，避免静默覆盖或另存编号副本。
+  const id=await chrome.downloads.download({url,filename,saveAs:false,conflictAction:"prompt"});
+  await storage.set({updateZip:{id,version,sha256}});
+  return {id,filename,version,sha256,done:false,reused:false};
+}
 
 function versionParts(version) {
   if (typeof version !== "string" || !/^(?:0|[1-9]\d{0,4})(?:\.(?:0|[1-9]\d{0,4})){2,3}$/.test(version))
@@ -46,7 +82,8 @@ async function snapshot() {
   return {
     current, release, skipped, later, badge: !!release && !skipped && !later,
     auto: record.autoCheck !== false, lastCheck: record.lastCheck || 0, offline: !!record.offline,
-    stableVersion: record.release?.version
+    stableVersion: record.release?.version,
+    savedZip:release?await findPackage(release).catch(()=>null):null
   };
 }
 
@@ -89,13 +126,9 @@ export async function updateCommand(action, data, activeCount) {
     else if (action === "later") await storage.set({ reminder: { version, until: Date.now() + day }, skip: "" });
     else if (action === "restore") await storage.remove(["skip", "reminder"]);
     else if (action === "download") {
-      if (await activeCount()) throw Error("请先完成或取消队列中的任务，再下载更新。");
-      const filename = "Jiying-Extension-" + version + ".zip";
-      const id = await chrome.downloads.download({
-        url: releases + "/download/v" + version + "/" + filename,
-        filename, saveAs: false, conflictAction: "uniquify"
-      });
-      return { id, filename };
+      const key=version+"/"+release.sha256;
+      if(!pendingZips.has(key))pendingZips.set(key,downloadPackage(release,activeCount).finally(()=>pendingZips.delete(key)));
+      return pendingZips.get(key);
     } else throw Error("未知的更新操作");
   }
   return snapshot();

@@ -1,11 +1,12 @@
 import { updateCommand } from "./updates.mjs";
+import {existingTask,forgetFile,localFile,reserveTask,withFiles} from "./download-files.mjs";
+import {connectionLimit as te,minParallelBytes} from "./transfer.mjs";
+import {biliCid,biliSources,pairSources,sameBiliTrack} from "./bili-tracks.mjs";
+import {isX,xId as U,publicMedia,readXPlayer,readXVariants,resolveXPage,xResource} from "./x-media.mjs";
 import "./clip.js";
 import {resolvePlaylist} from "./playlist.mjs";
 import {videoSites, shortSite, resolveShort} from "./video-sites.mjs";
 import { identifyMedia, resolvePublic, listBiliParts } from "./public-sources.mjs";
-function te(r) {
-  return [1, 2, 4].includes(Number(r)) ? Number(r) : 4;
-}
 function we(r) {
   let e = 0,
     t = [];
@@ -55,7 +56,7 @@ async function ge(r, e) {
   let t = new AbortController(),
     o = () => t.abort();
   (e?.aborted && e.throwIfAborted(), e?.addEventListener("abort", o, { once: !0 }));
-  let a = setTimeout(o, 4500);
+  let a = setTimeout(o, 2200);
   try {
     let i = await fetch(r, {
         headers: { Range: "bytes=0-0" },
@@ -66,10 +67,20 @@ async function ge(r, e) {
       s = /^bytes 0-0\/(\d+)$/.exec(i.headers.get("content-range") || ""),
       n = Number(s?.[1]),
       l = He(i.headers);
-    return i.status !== 206 || !l || !We(i.headers) || !Number.isSafeInteger(n) || n < 8388608
-      ? (await i.body?.cancel(), null)
-      : (await je(i, 1), { size: n, tag: l, resolvedUrl: i.url });
-  } catch {
+    if (i.status===429 || (i.status===503 && i.headers.has("retry-after"))) {
+      await i.body?.cancel().catch(()=>{});
+      throw Object.assign(Error("来源暂时限流，请稍后再试。"),{rateLimited:true});
+    }
+    if (i.status!==206 || !l || !We(i.headers) || !Number.isSafeInteger(n) || n<minParallelBytes) {
+      await i.body?.cancel();
+      return null;
+    }
+    await je(i,1);
+    const protocol=performance.getEntriesByName?.(r,"resource")?.at(-1)?.nextHopProtocol ||
+      (i.url.startsWith("http:")?"http/1.1":"");
+    return {size:n,tag:l,resolvedUrl:i.url,protocol};
+  } catch (error) {
+    if (error?.rateLimited) throw error;
     return (e?.throwIfAborted(), null);
   } finally {
     (clearTimeout(a), e?.removeEventListener("abort", o));
@@ -139,69 +150,29 @@ async function ye(r) {
     t.has(a) || (await Ye(a), o.push(a));
   return o;
 }
-function U(r) {
-  try {
-    let e = new URL(r);
-    return (
-      (["x.com", "www.x.com", "twitter.com", "www.twitter.com", "mobile.twitter.com"].includes(
-        e.hostname,
-      ) &&
-        e.pathname.match(/^\/(?:[\w]+\/status|i\/web\/status)\/(\d{1,20})(?:\/|$)/)?.[1]) ||
-      null
-    );
-  } catch {
-    return null;
-  }
-}
-function Ke(r, e) {
-  if (String(r?.id_str) !== e) throw Error("无法确认此帖子的公开媒体信息。");
-  let t = [],
-    o = new Set(),
-    a =
-      String(r.text || "X 帖子视频")
-        .replace(/https:\/\/t\.co\/\S+/g, "")
-        .trim()
-        .slice(0, 100) || "X 帖子视频";
-  for (let [i, s] of (r.mediaDetails || []).entries())
-    if (["video", "animated_gif"].includes(s.type))
-      for (let n of s.video_info?.variants || []) {
-        if (n.content_type !== "video/mp4") continue;
-        let l;
+async function xPage(url,tab,previous) {
+  return resolveXPage({url,tab,previous,lookup:q,
+    read:async (tabId,id)=>{
+      const [frame]=await chrome.scripting.executeScript({target:{tabId},func:readXPlayer,args:[id]});
+      const page=frame?.result;
+      if (page?.videos?.length && page.url===tab.url) {
         try {
-          l = new URL(n.url);
-        } catch {
-          continue;
-        }
-        if (
-          l.protocol !== "https:" ||
-          l.hostname !== "video.twimg.com" ||
-          l.username ||
-          l.password ||
-          o.has(l.href)
-        )
-          continue;
-        o.add(l.href);
-        let h = l.pathname.match(/\/(\d{2,5})x(\d{2,5})\//),
-          m = Number(h?.[1]) || 0,
-          f = Number(h?.[2]) || 0;
-        t.push({
-          url: l.href,
-          name: a,
-          source: "x",
-          kind: "视频",
-          protocol: "直链",
-          downloadable: !0,
-          width: m,
-          height: f,
-          format: h ? Math.min(m, f) + "p" : "MP4",
-          part: i + 1,
-          poster: s.media_url_https || "",
-          quality: h ? m + "\xD7" + f : "MP4",
-          bitrate: n.bitrate || 0,
-          estimatedSize: Math.round(((n.bitrate || 0) * (s.video_info.duration_millis || 0)) / 8e3),
-        });
+          const targets=page.videos.map(({id,index,poster,source})=>({id,index,poster,source}));
+          const [info]=await chrome.scripting.executeScript({target:{tabId},world:"MAIN",func:readXVariants,args:[page.url,targets]});
+          for (const [i,video] of page.videos.entries()) {
+            if (Array.isArray(info?.result?.[i])) video.variants=info.result[i].slice(0,24);
+          }
+        } catch { /* 不支持页面组件读取时仍匹配原生视频和播放记录。 */ }
       }
-  return { items: t, title: a, scanWarning: t.length ? "" : "这条公开帖子没有可下载的 MP4。" };
+      return page;
+    },
+    resolveHls:data=>x("resolve-hls",data)
+  });
+}
+async function xLink(url) {
+  const [tab]=await chrome.tabs.query({active:true,currentWindow:true});
+  const data=await xPage(url,tab);
+  return {...data,pageUrl:url};
 }
 async function q(r) {
   let e = new URL("https://cdn.syndication.twimg.com/tweet-result");
@@ -210,9 +181,9 @@ async function q(r) {
     lang: "en",
     token: ((Number(r) / 1e15) * Math.PI).toString(36).replace(/[0.]/g, ""),
   });
-  let t = await fetch(e, { credentials: "omit", signal: AbortSignal.timeout(1e4) });
+  let t = await fetch(e, { credentials: "omit", signal: AbortSignal.timeout(3800),referrerPolicy:"no-referrer" });
   if (!t.ok) throw Error("公开帖子信息读取失败（" + t.status + "）。");
-  return Ke(await t.json(), r);
+  return publicMedia(await t.json(),r);
 }
 function F(r, e) {
   let t = new URL(r, e);
@@ -804,15 +775,18 @@ function N(r) {
     size: Number(t["content-range"]?.split("/")[1] || t["content-length"]) || 0,
   };
 }
-function ae() {
+function ae(historySince) {
   let r = [...document.querySelectorAll("video,audio")].map((t) => ({
       url: t.currentSrc || t.src || t.querySelector("source")?.src,
       width: t.videoWidth || 0,
       height: t.videoHeight || 0,
+      playing: !t.paused && !t.ended,
+      visible: t.getClientRects().length>0 && t.getBoundingClientRect().bottom>0 && t.getBoundingClientRect().top<innerHeight,
       kind: t.tagName === "AUDIO" ? "音频" : "视频",
     })),
     e = performance
       .getEntriesByType("resource")
+      .filter(t=>!historySince || performance.timeOrigin+500>=historySince || performance.timeOrigin+t.startTime>=historySince-100)
       .slice(-500)
       .map((t) => ({ url: t.name, history: !0 }));
   return {
@@ -830,6 +804,7 @@ function Ee() {
   if (!r?.dash || r.drm_tech_type) return null;
   let e = (t) => ({
     url: t.baseUrl || t.base_url,
+    backups: t.backupUrl || t.backup_url || [],
     mime: t.mimeType || t.mime_type,
     codecs: t.codecs,
     height: t.height,
@@ -840,6 +815,7 @@ function Ee() {
   });
   return {
     title: document.title,
+    pageUrl: location.href,
     duration: r.dash.duration,
     video: (r.dash.video || []).slice(0, 60).map(e),
     audio: (r.dash.audio || []).slice(0, 20).map(e),
@@ -847,6 +823,10 @@ function Ee() {
 }
 function K(r) {
   if (!r) return [];
+  const ranked=track=>{
+    const [url,...backups]=biliSources(track.url,track.backups);
+    return {...track,url,backups};
+  };
   let e = (a) => {
       try {
         let i = new URL(a);
@@ -859,11 +839,13 @@ function K(r) {
       }
     },
     t = (r.audio || [])
+      .map(ranked)
       .filter((a) => e(a.url) && /^mp4a/.test(a.codecs || ""))
       .sort((a, i) => (i.bandwidth || 0) - (a.bandwidth || 0))[0];
   if (!t) return [];
   let o = new Set();
   return (r.video || [])
+    .map(ranked)
     .map((a) => {
       let [i, s = 1] = String(a.frameRate || a.fps || 0)
         .split("/")
@@ -894,32 +876,22 @@ function K(r) {
       audioSize: Math.ceil(((t.bandwidth || 0) * (r.duration || 0)) / 8),
       duration: Number(r.duration) || 0,
       downloadable: !0,
-      pair: { video: a.url, audio: t.url },
+      pair: { video: a.url, audio: t.url,mirrors:{video:a.backups,audio:t.backups} },
+      cid: String(r.cid||biliCid(a.url)||""),
+      pageUrl:r.pageUrl,
       source: "bilibili",
     }));
 }
-var ke = 0,
-  B = null;
-async function Ie(r, e) {
-  return (
-    B ||
-    ((ke = Date.now()),
-    (B = (async () => {
-      let t = new URL(r.url || e.pageUrl),
-        o = U(t.href);
-      if (o) {
-        if (e.postAttempt === o && Date.now() - (e.postChecked || 0) < 6e4) return;
-        let m;
-        try {
-          m = await q(o);
-        } catch (f) {
-          m = { items: [], title: r.title, scanWarning: f.message };
-        }
-        await A((f) =>
-          f?.enabled && f.tabId === r.id && f.startedAt === e.startedAt
-            ? { ...f, ...m, postAttempt: o, postChecked: Date.now() }
-            : null,
-        );
+// 页面切换时允许新请求立即开始，慢请求只能写回原来的读取会话。
+const scans=new Map();
+function Ie(r,e) {
+  if (scans.has(e.sessionId)) return scans.get(e.sessionId);
+  const run=(async()=>{
+      const t=new URL(r.url||e.pageUrl);
+      if (isX(t.href)) {
+        const data=await xPage(t.href,r,e);
+        await A(current=>current?.enabled && current.sessionId===e.sessionId
+          ? {...current,...data,checkedAt:Date.now()} : null);
         return;
       }
       let a = G(t.href);
@@ -938,20 +910,20 @@ async function Ie(r, e) {
           f = u.message;
         }
         await A((u) => {
-          if (!(!u?.enabled || u.tabId !== r.id || u.startedAt !== e.startedAt))
-            return { ...u, items: m, scanWarning: f, youtubeAttempt: a, youtubeChecked: Date.now() };
+          if (u?.enabled && u.sessionId===e.sessionId)
+            return { ...u, items: m, scanWarning: f, youtubeAttempt: a, youtubeChecked: Date.now(),checkedAt:Date.now() };
         });
         return;
       }
       let i,
         s = "";
       try {
-        i = await chrome.scripting.executeScript({ target: { tabId: r.id, allFrames: !0 }, func: ae });
+        i = await chrome.scripting.executeScript({ target: { tabId: r.id, allFrames: !0 }, func: ae,args:[e.historySince||0] });
       } catch {
         try {
-          i = await chrome.scripting.executeScript({ target: { tabId: r.id }, func: ae });
+          i = await chrome.scripting.executeScript({ target: { tabId: r.id }, func: ae,args:[e.historySince||0] });
         } catch (m) {
-          ((s = "页面补扫失败：" + m.message), (i = []));
+          ((s = "页面暂不可读，请等待加载完成后重新读取。"), (i = []));
         }
       }
       let n = [];
@@ -962,14 +934,21 @@ async function Ie(r, e) {
             world: "MAIN",
             func: Ee,
           });
-          n = K(m.result);
+          n = m.result?.pageUrl===r.url ? K(m.result) : [];
         } catch (m) {
           s = "播放信息读取失败：" + m.message;
         }
-      let l = i
-          .flatMap((m) => m.result?.media || [])
-          .filter((m) => N({ url: m.url, statusCode: 200 }))
-          .slice(-24),
+      // 先保留当前播放器，再用最近的播放记录补足。重复请求不能挤掉主视频，也不应重复探测。
+      const all=i.flatMap(m=>m.result?.media||[]).filter(m=>N({url:m.url,statusCode:200}));
+      const visible=all.filter(m=>!m.history).sort((a,b)=>Number(b.playing)-Number(a.playing) ||
+        Number(b.visible)-Number(a.visible) || (b.width*b.height)-(a.width*a.height));
+      const history=all.filter(m=>m.history).reverse();
+      const unique=new Map();
+      for (const item of [...visible,...history]) {
+        if (!unique.has(item.url)) unique.set(item.url,item);
+        if (unique.size===24) break;
+      }
+      let l = [...unique.values()].reverse(),
         h = await Promise.all(
           l.map(async (m) => {
             let f = N({ url: m.url, statusCode: 200 });
@@ -994,18 +973,24 @@ async function Ie(r, e) {
           }),
         );
       await A((m) => {
-        if (!(!m?.enabled || m.tabId !== r.id || m.startedAt !== e.startedAt)) {
+        if (m?.enabled && m.sessionId===e.sessionId) {
+          m.checkedAt=Date.now();
           m.poster = i[0]?.result?.poster || "";
-          for (let f of h) f && ne(m, { ...f, poster: m.poster });
+          // 新资源插在列表头部，先处理历史项，保证主播放器仍为首选。
+          const fresh=new Set(h.filter(Boolean).map(f=>f.url));
+          const prior=new Map(m.items.filter(f=>fresh.has(f.url)).map(f=>[f.url,f]));
+          m.items=m.items.filter(f=>!fresh.has(f.url));
+          for (const f of h) if (f) {
+            const old=prior.get(f.url);
+            ne(m,{...old,...f,poster:m.poster,size:f.size||old?.size||0});
+          }
           for (let f of n) ne(m, { ...f, poster: m.poster });
           return ((m.scanWarning = s), m);
         }
       });
-    })().finally(() => {
-      B = null;
-    })),
-    B)
-  );
+  })().finally(()=>scans.delete(e.sessionId));
+  scans.set(e.sessionId,run);
+  return run;
 }
 var se = Promise.resolve();
 function A(r) {
@@ -1024,83 +1009,88 @@ function ne(r, e) {
     r
   );
 }
-chrome.webRequest.onHeadersReceived.addListener(
-  (r) => {
-    if (/\.googlevideo\.com$/i.test(new URL(r.url).hostname)) return;
-    let e = N(r);
-    !e ||
-      r.tabId < 0 ||
-      A((t) => {
-        if (!(!t?.enabled || t.tabId !== r.tabId || r.timeStamp < t.startedAt || U(t.pageUrl)))
-          return ne(t, e);
-      }).catch(() => {});
-  },
-  { urls: ["http://*/*", "https://*/*"], types: ["media", "xmlhttprequest", "other"] },
-  ["responseHeaders"],
-);
-chrome.webRequest.onBeforeRequest.addListener(
-  (r) => {
-    A((e) =>
-      e?.tabId === r.tabId
-        ? {
-            ...e,
-            items: [],
-            poster: null,
-            postAttempt: null,
-            postChecked: 0,
-            youtubeAttempt: null,
-            youtubeChecked: 0,
-            startedAt: Date.now(),
-            pageUrl: r.url,
-          }
-        : null,
-    ).catch(() => {});
-  },
-  { urls: ["http://*/*", "https://*/*"], types: ["main_frame"] },
-);
-chrome.tabs.onUpdated.addListener((r, e) => {
-  e.url &&
-    A((t) =>
-      t?.tabId === r
-        ? {
-            ...t,
-            items: [],
-            poster: null,
-            postAttempt: null,
-            postChecked: 0,
-            youtubeAttempt: null,
-            youtubeChecked: 0,
-            startedAt: Date.now(),
-            pageUrl: e.url || t.pageUrl,
-          }
-        : null,
-    ).catch(() => {});
-});
-chrome.tabs.onRemoved.addListener((r) =>
-  A((e) => (e?.tabId === r ? { enabled: !1, items: [] } : null)).catch(() => {}),
-);
-async function V(r) {
-  let [e] = await chrome.tabs.query({ active: !0, currentWindow: !0 });
-  if (r === "sniff-status") {
-    await se;
-    let o = (await chrome.storage.session.get("sniff")).sniff;
-    o?.enabled && o.tabId === e?.id && Date.now() - ke > 3e3 && (await Ie(e, o));
-    let a = (await chrome.storage.session.get("sniff")).sniff;
-    return a?.tabId === e?.id ? a : { enabled: !1, items: [], pageUrl: e?.url || "" };
+function onMediaHeaders(request) {
+  if (request.tabId<0 || /\.googlevideo\.com$/i.test(new URL(request.url).hostname)) return;
+  const item=N(request);
+  if (!item) return;
+  A(current=>{
+    if (!current?.enabled || current.tabId!==request.tabId || request.timeStamp<current.startedAt) return;
+    if (isX(current.pageUrl)) {
+      const candidate=xResource(item.url);
+      if (!candidate) return;
+      const list=current.xResources||[];
+      if (!list.includes(candidate.url)) return {...current,xResources:[...list.slice(-39),candidate.url]};
+      return;
+    }
+    return ne(current,item);
+  }).catch(()=>{});
+}
+// 仅在用户已经同意网页读取权限后启用网络监听，首次安装时不产生缺少主机权限的错误。
+const sniffOrigins={origins:["http://*/*","https://*/*"]};
+async function syncListeners() {
+  const granted=await chrome.permissions.contains(sniffOrigins);
+  if (granted && !chrome.webRequest.onHeadersReceived.hasListener(onMediaHeaders)) {
+    chrome.webRequest.onHeadersReceived.addListener(onMediaHeaders,
+      {urls:sniffOrigins.origins,types:["media","xmlhttprequest","other"]},["responseHeaders"]);
   }
-  if (r === "sniff-stop") return A(() => ({ enabled: !1, items: [] }));
-  if (!e?.id || !/^https?:/.test(e.url || "")) throw Error("请先打开一个视频网页，再开始嗅探。");
-  if (!(await chrome.permissions.contains({ origins: ["http://*/*", "https://*/*"] })))
-    throw Error("需要允许网页访问，才能发现跨域视频资源。");
-  let t = await A(() => ({
-    enabled: !0,
-    tabId: e.id,
-    pageUrl: e.url,
-    title: e.title || "",
-    startedAt: Date.now(),
-    items: [],
-  }));
-  return (await Ie(e, t), V("sniff-status"));
+  if (!granted) {
+    chrome.webRequest.onHeadersReceived.removeListener(onMediaHeaders);
+    await A(s=>s?.enabled?{enabled:false,items:[]}:null);
+  }
+  return granted;
+}
+chrome.permissions.onAdded.addListener(()=>syncListeners().catch(()=>{}));
+chrome.permissions.onRemoved.addListener(()=>syncListeners().catch(()=>{}));
+syncListeners().catch(()=>{});
+const pageChanges=new Map();
+chrome.tabs.onActivated.addListener(({tabId,windowId})=>{
+  A(s=>s?.enabled && s.windowId===windowId && s.tabId!==tabId ? {enabled:false,items:[]}:null).catch(()=>{});
+});
+chrome.tabs.onUpdated.addListener((tabId,change)=>{
+  if (!change.url && change.status!=="loading") return;
+  if (change.url) {
+    pageChanges.set(tabId,Date.now());
+    if(pageChanges.size>64) pageChanges.delete(pageChanges.keys().next().value);
+  }
+  A(s=>s?.tabId===tabId && (change.url?s.pageUrl!==change.url:change.status==="loading")
+    ? {enabled:false,items:[],pageUrl:change.url||""}:null).catch(()=>{});
+});
+chrome.tabs.onRemoved.addListener(tabId=>{
+  pageChanges.delete(tabId);
+  A(s=>s?.tabId===tabId?{enabled:false,items:[]}:null).catch(()=>{});
+});
+async function activePage(data={}) {
+  const [tab]=await chrome.tabs.query({active:true,...(Number.isInteger(data.windowId)?{windowId:data.windowId}:{currentWindow:true})});
+  if (data.tabId!=null && (tab?.id!==data.tabId || tab.url!==data.pageUrl)) return null;
+  return tab;
+}
+async function V(action,data={}) {
+  if (action==="sniff-stop") return A(current=>current?.enabled && data.sessionId===current.sessionId &&
+    data.tabId===current.tabId ? {enabled:false,items:[]} : null);
+  const tab=await activePage(data);
+  const empty={enabled:false,items:[],pageUrl:tab?.url||""};
+  if (!tab?.id || !/^https?:\/\//.test(tab.url||"")) {
+    if (action==="sniff-status") return empty;
+    throw Error(tab?"请先打开普通视频网页，浏览器内部页面无法读取。":"当前标签页已变化，请重新读取。");
+  }
+  const matches=s=>s?.enabled && s.tabId===tab.id && s.pageUrl===tab.url && !!s.sessionId;
+  let scan;
+  if (action==="sniff-start") {
+    if (!await syncListeners()) throw Error("请允许网页访问后再读取当前页。");
+    const change=pageChanges.get(tab.id);
+    const sessionId=/^[a-f0-9-]{36}$/.test(data.sessionId)?data.sessionId:crypto.randomUUID();
+    scan=await A(()=>({enabled:true,tabId:tab.id,windowId:tab.windowId,sessionId,
+      pageUrl:tab.url,title:tab.title||"",items:[],startedAt:Date.now(),historySince:change||0}));
+  } else {
+    await se;
+    scan=(await chrome.storage.session.get("sniff")).sniff;
+    if (!matches(scan)) return empty;
+  }
+  if (action==="sniff-start" || Date.now()-(scan.checkedAt||0)>2200) await Ie(tab,scan);
+  await se;
+  const active=await activePage({tabId:tab.id,windowId:tab.windowId,pageUrl:tab.url});
+  const current=(await chrome.storage.session.get("sniff")).sniff;
+  return active && matches(current) && current.sessionId===scan.sessionId ? current : empty;
 }
 var I = {
   ...videoSites,
@@ -1411,9 +1401,12 @@ function _(r, e) {
     }
   );
 }
+const mediaRuleIds=[990001,990002,...Array.from({length:8},(_,i)=>991100+i)];
 function ce(r, e, t = "bilibili") {
   let o = I[t];
-  return [r.video, r.audio].map((a, i) => {
+  const tracks=t==="bilibili"?["video","audio"].map(key=>pairSources(r,key)):[[r.video],[r.audio]];
+  if(tracks.some(list=>!list.length))throw Error("缺少受支持的平台媒体地址。");
+  return [...new Set(tracks.flat())].map((a, i) => {
     let s = new URL(a);
     if (
       !(t === "bilibili"
@@ -1425,7 +1418,7 @@ function ce(r, e, t = "bilibili") {
     )
       throw Error("播放地址不是受支持的平台媒体来源。");
     return {
-      id: 990001 + i,
+      id: 991100 + i,
       priority: 1,
       action: {
         type: "modifyHeaders",
@@ -1518,6 +1511,7 @@ async function at(r) {
       h = i.title + (t.part > 1 || i.pages?.length > 1 ? " · P" + t.part + " " + (s?.part || "") : ""),
       m = (d) => ({
         url: d.baseUrl || d.base_url,
+        backups: d.backupUrl || d.backup_url || [],
         codecs: d.codecs,
         width: d.width,
         height: d.height,
@@ -1528,6 +1522,7 @@ async function at(r) {
         l.dash && !l.drm_tech_type
           ? {
               title: h,
+              cid:n,
               duration: l.dash.duration,
               video: (l.dash.video || []).map(m),
               audio: (l.dash.audio || []).map(m),
@@ -2280,6 +2275,7 @@ async function qe(r) {
       kind: "download",
       mediaType: isAudio ? "audio" : "video",
       title: C(r.title || new URL(e).pathname.split("/").pop() || "视频"),
+      youtubeId:r.youtubeId||undefined,
       url: e,
       width: Number(r.width) || 0,
       height: Number(r.height) || 0,
@@ -2299,7 +2295,8 @@ async function qe(r) {
     a.kind="mux";
     a.title=globalThis.JiyingClip.name(a.title,clip);
     a.parameters={id:t,kind:"mux",merged:e,threads:o,title:a.title,source:"direct",clip};
-    await oe(a);
+    const existing=await reserveTask(a,r.allowDuplicateOf,P,oe);
+    if(existing)return existing;
     try {
       await x("enqueue",a.parameters);
       return {id:t};
@@ -2308,25 +2305,95 @@ async function qe(r) {
       throw error;
     }
   }
-  (o > 1 && (!i || i >= 8388608) && (s = await ge(e)),
-    s && i && i !== s.size && (s = null),
-    s &&
-      ((a.transport = "parallel"),
-      (a.expectedBytes = s.size),
-      (a.totalBytes = s.size),
-      (a.parameters = {
-        id: t,
-        kind: "ranged-download",
-        url: e,
-        range: s,
-        threads: o,
-        title: O(a.title, e),
-      })),
-    await oe(a));
+  const existing=await reserveTask(a,r.allowDuplicateOf,P,async task=>{
+    if(o>1 && (!i || i>=minParallelBytes))s=await ge(e);
+    if(s && i && i!==s.size)s=null;
+    if(s){
+      task.transport="parallel";
+      task.expectedBytes=task.totalBytes=s.size;
+      task.parameters={id:t,kind:"ranged-download",url:e,range:s,threads:o,title:O(task.title,e)};
+    }
+    await oe(task);
+  });
+  if(existing)return existing;
   try {
     return (s ? await x("enqueue", a.parameters) : await $e(a), { id: t });
   } catch (n) {
     throw (await v(t, { status: "failed", error: n.message }), n);
+  }
+}
+// 旧版任务没有保存作品页。只在原轨道的分集编号或媒体路径能对应上时补齐地址。
+async function refreshedBili(task) {
+  const old=task.parameters;
+  const [active]=await chrome.tabs.query({active:true,currentWindow:true});
+  const source=ue(old.pageUrl)?old.pageUrl:null;
+  const tab=ue(active?.url),known=ue(source);
+  const same=tab && (!known || (tab.id===known.id && tab.part===known.part));
+  const select=(items,pageUrl)=>{
+    const item=items?.find(row=>sameBiliTrack(task,row));
+    if(!item)return null;
+    return {...old,pair:item.pair,cid:item.cid||old.cid,pageUrl,
+      width:item.width,height:item.height,duration:item.duration||old.duration};
+  };
+  if(same){
+    try{
+      const [frame]=await chrome.scripting.executeScript({target:{tabId:active.id},world:"MAIN",func:Ee});
+      if(frame?.result?.pageUrl===active.url){
+        const matched=select(K(frame.result),active.url);
+        if(matched)return matched;
+      }
+    }catch{ /* 页面处于跳转阶段，仍可使用原作品接口。 */ }
+  }
+  const link=source || (same?active.url:null);
+  if(link && (old.cid || biliCid(old.pair?.video))){
+    try{
+      const fresh=await Re(link);
+      const matched=select(fresh.items,fresh.pageUrl);
+      if(matched)return matched;
+    }catch{ /* 不更换分集或降低画质。仍可尝试原来的媒体地址。 */ }
+  }
+  return old;
+}
+const probeRuleIds=Array.from({length:8},(_,i)=>991120+i);
+let checkingBili=false;
+async function checkBili(task) {
+  if(checkingBili)throw Error("正在检查其它任务，请稍后再试。");
+  if (task.parameters?.source!=="bilibili" || !["failed","interrupted"].includes(task.status))
+    throw Error("只能检查未完成的 B 站轨道任务。");
+  checkingBili=true;
+  try {
+    const next=await refreshedBili(task);
+    const rules=ce(next.pair,chrome.runtime.id).map((rule,i)=>({...rule,id:probeRuleIds[i]}));
+    await chrome.declarativeNetRequest.updateSessionRules({removeRuleIds:probeRuleIds,addRules:rules});
+    async function head(key){
+      const label=key==="video"?"视频轨":"音轨";
+      const urls=pairSources(next.pair,key);
+      let reason="";
+      for(const [index,url] of urls.entries()){
+        try{
+          const res=await fetch(url,{method:"HEAD",credentials:"omit",cache:"no-store",signal:AbortSignal.timeout(5000)});
+          reason="HTTP "+res.status;
+          if(res.status===429 || (res.status===503 && res.headers.has("retry-after")))break;
+          if(![200,206].includes(res.status))continue;
+          if(/^(text\/|application\/(?:json|xml))/i.test(res.headers.get("content-type")||"")){
+            reason="未返回媒体";continue;
+          }
+          const size=Number(res.headers.get("content-range")?.split("/")[1]||res.headers.get("content-length"));
+          if(!(size>0)){reason="未提供长度";continue;}
+          return {ok:true,text:label+(index?"备用":"")+" HTTP "+res.status+"（"+(size/1048576).toFixed(1)+" MB）"};
+        }catch{reason="连接超时或不可达";}
+      }
+      return {ok:false,text:label+" "+reason};
+    }
+    const checks=await Promise.all((next.audioOnly?["audio"]:["video","audio"]).map(head));
+    const ok=checks.every(item=>item.ok);
+    if(ok && next!==task.parameters)await v(task.id,current=>
+      current.status===task.status?{parameters:next}:{});
+    const size=!next.audioOnly && task.height?task.width+"×"+task.height+" · ":"";
+    return {message:size+checks.map(c=>c.text).join(" · ")+(ok?(next===task.parameters?" · 原地址可连接":" · 同集地址已更新"):" · 请在原视频页重试"),warning:!ok};
+  } finally {
+    await chrome.declarativeNetRequest.updateSessionRules({removeRuleIds:probeRuleIds}).catch(()=>{});
+    checkingBili=false;
   }
 }
 async function pt(r) {
@@ -2343,6 +2410,7 @@ async function pt(r) {
   });
   try {
     let t;
+    if(e.source==="bilibili" && e.pair)e=await refreshedBili(r);
     if (e.videoId) {
       let i = (await W(void 0, e.videoId)).find((s) => s.height === e.height);
       if (!i) throw Error("原画质暂时无法读取，请重新解析视频。");
@@ -2373,8 +2441,14 @@ function ft(action, id) {
 async function controlTask(r, e) {
   let t = await k(e);
   if (!t || !["download", "mux"].includes(t.kind)) throw Error("下载任务已不存在。");
-  if (r === "retry") {
-    if (!["failed","interrupted","cancelled"].includes(t.status)) throw Error("该任务当前不能重试。");
+  if (r==="check-bili")return checkBili(t);
+  if (r === "retry" || r==="redownload") {
+    if(r==="redownload"){
+      if(t.status!=="completed" || (await localFile(t,true)).state!=="missing")
+        throw Error("文件状态已变化，请先刷新任务。");
+    }else if (!["failed","interrupted","cancelled"].includes(t.status)) throw Error("该任务当前不能重试。");
+    const duplicate=await existingTask(t,await P());
+    if(duplicate)throw Error(duplicate.active?"相同任务正在队列中。":"此文件已通过另一条任务下载，请在已完成中查看。");
     if (t.kind === "download" && t.transport !== "parallel" && Number.isInteger(t.downloadId)) {
       const [native] = await chrome.downloads.search({id:t.downloadId});
       if (native?.state === "interrupted" && native.canResume) {
@@ -2410,7 +2484,13 @@ async function controlTask(r, e) {
     else if (r === "resume") await chrome.downloads.resume(t.downloadId);
     else if (r === "cancel")
       (await chrome.downloads.cancel(t.downloadId), await v(e, { status: "cancelled" }));
-    else if (r === "show") chrome.downloads.show(t.downloadId);
+    else if (r === "show") {
+      if(t.status==="completed" && (await localFile(t,true)).state!=="present"){
+        ze();
+        throw Error("原位置找不到文件或下载记录已清除，请刷新任务。");
+      }
+      await chrome.downloads.show(t.downloadId);
+    }
     else throw Error("不支持此操作。");
     return;
   }
@@ -2426,7 +2506,7 @@ async function wt(r, e, t) {
   await ready();
   if (r === "updates" && t.url === chrome.runtime.getURL("sidepanel.html"))
     return updateCommand(e.action, e, async () => (await Oe()).filter(isActive).length);
-  if (["sniff-start", "sniff-stop", "sniff-status"].includes(r)) return V(r);
+  if (["sniff-start", "sniff-stop", "sniff-status"].includes(r)) return V(r,e);
   switch (r) {
     case "resolve-playlist":
       return resolvePlaylist(D(Te(e.url)));
@@ -2447,7 +2527,7 @@ async function wt(r, e, t) {
           await chrome.storage.session.set({ youtubeResolved: s }));
       } else
         i
-          ? (s = { ...(await q(i)), pageUrl: o })
+          ? (s = await xLink(o))
           : ue(o) || new URL(o).hostname === "b23.tv"
             ? (s = await Re(o))
             : (s = await Me(o));
@@ -2456,7 +2536,9 @@ async function wt(r, e, t) {
     case "resolve-x": {
       let o = U(e.url);
       if (!o) throw Error("请输入具体的 X 帖子链接。");
-      return q(o);
+      const result=await xLink(D(e.url));
+      await chrome.storage.session.set({resolvedSource:result});
+      return result;
     }
     case "sniff-download": {
       let o = (await chrome.storage.session.get("resolvedSource")).resolvedSource,
@@ -2478,6 +2560,8 @@ async function wt(r, e, t) {
       if (i.source === "youtube" && !i.pair && !["HLS", "SABR"].includes(i.protocol))
         return qe({
           url: i.url,
+          youtubeId:i.videoId||G(a.pageUrl||""),
+          allowDuplicateOf:e.allowDuplicateOf,
           title: i.name + ".mp4",
           clip,
           captured: !0,
@@ -2503,6 +2587,11 @@ async function wt(r, e, t) {
           duration: Number(i.duration) || 0,
           threads: te(e.threads),
         };
+      if(i.source==="bilibili"){
+        const original=i.pageUrl||a.pageUrl;
+        Object.assign(n,{pageUrl:ue(original)?original:undefined,cid:i.cid||biliCid(i.pair.video),
+          width:i.width,height:i.height});
+      }
       (i.hls
         ? Object.assign(n, { hls: i.hls, width: i.width, height: i.height })
         : i.requiresMux &&
@@ -2532,9 +2621,10 @@ async function wt(r, e, t) {
           estimatedSize: i.estimatedSize,
         });
       }
-      await oe({
+      const existing=await reserveTask({
         id: s,
         kind: "mux",
+        youtubeId:i.source==="youtube"?(i.videoId||G(a.pageUrl||"")):undefined,
         title: n.title,
         mediaType: audioOnly ? "audio" : "video",
         width: audioOnly ? 0 : i.width || 0,
@@ -2546,7 +2636,8 @@ async function wt(r, e, t) {
         progress: null,
         saveAs: !!e.saveAs,
         parameters: n,
-      });
+      },e.allowDuplicateOf,P,oe);
+      if(existing)return existing;
       try {
         await x("enqueue", { ...n, sabr: l });
       } catch (h) {
@@ -2568,14 +2659,14 @@ async function wt(r, e, t) {
       if (["youtube", "hls", "direct"].includes(o.parameters.source)) return;
       let a = o.parameters;
       await chrome.declarativeNetRequest.updateSessionRules({
-        removeRuleIds: [990001, 990002],
+        removeRuleIds: mediaRuleIds,
         addRules: ce(a.pair || { video: a.merged, audio: a.merged }, chrome.runtime.id, a.source),
       });
       return;
     }
     case "release-source": {
       if (!t.url.endsWith("/offscreen.html")) throw Error("来源无效");
-      await chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: [990001, 990002] });
+      await chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: mediaRuleIds });
       return;
     }
     case "native-fallback": {
@@ -2591,7 +2682,7 @@ async function wt(r, e, t) {
         return await Ce(o);
       } catch (a) {
         let i = (await chrome.storage.session.get("capture")).capture;
-        if (i) return i;
+        if (i && i.pageUrl===o?.url) return i;
         throw a;
       }
     }
@@ -2602,8 +2693,10 @@ async function wt(r, e, t) {
     }
     case "download":
       return qe(e);
-    case "tasks":
-      return (await Oe()).filter((o) => ["download", "mux"].includes(o.kind));
+    case "tasks": {
+      const items=(await Oe()).filter((o) => ["download", "mux"].includes(o.kind));
+      return e.files?withFiles(items,!!e.refresh):items;
+    }
     case "control":
       return ft(e.action, e.id);
     case "event": {
@@ -2660,7 +2753,9 @@ chrome.runtime.onMessage.addListener((r, e, t) =>
         .catch((o) => t({ ok: !1, error: o.message })),
       !0),
 );
+chrome.downloads.onErased.addListener(id=>{forgetFile(id);ze();});
 chrome.downloads.onChanged.addListener((r) => {
+  if(r.exists || r.filename || r.state){forgetFile(r.id);if(r.exists || r.filename)ze();}
   (!r.state && !r.paused && !r.error) ||
     (Oe()
       .then(ze)
