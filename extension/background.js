@@ -1,7 +1,7 @@
 import {linkEngine} from "./engine-queue.mjs";
 import {bridgeStatus, desktopCommand, desktopBusy} from "./desktop-bridge.mjs";
 import {createBatchQueue, inQueue, pendingBatch, batchFields, chooseRefreshed, cleanFolder} from "./batch-queue.mjs";
-import { updateCommand, syncUpdateBadge, installingUpdate, maybeAutoHotUpdate } from "./updates.mjs";
+import { updateCommand, syncUpdateBadge, installingUpdate, maybeAutoHotUpdate, sessionUpdateCheck } from "./updates.mjs";
 import {existingTask,forgetFile,localFile,reserveTask,withFiles} from "./download-files.mjs";
 import {connectionLimit as te,minParallelBytes} from "./transfer.mjs";
 import {biliCid,biliSources,pairSources,sameBiliTrack} from "./bili-tracks.mjs";
@@ -3006,10 +3006,14 @@ chrome.downloads.onChanged.addListener((r) => {
         .sendMessage({ target: "offscreen", action: "release", data: { downloadId: r.id } })
         .catch(() => {}));
 });
+// 有的解压版在启动事件之后才载入。后台首次运行时补查，保留日常限频和用户的自动检查开关。
+const checkAtLaunch = sessionUpdateCheck(() => updateCommand("daily", {}, activeCount));
 chrome.runtime.onStartup.addListener(() => {
   ready().then(Oe).catch(() => {});
-  updateCommand("daily", {}, activeCount).catch(() => {});
+  checkAtLaunch().catch(() => {});
 });
+// 给下载队列和首屏留出启动时间。后续仍由 jy-check 闹钟唤醒。
+setTimeout(() => checkAtLaunch().catch(() => {}), 1800);
 chrome.runtime.onInstalled.addListener(() => {
   ready().catch(() => {});
   updateCommand("read", {}).catch(() => {});

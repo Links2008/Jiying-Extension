@@ -13,7 +13,7 @@ globalThis.chrome = {
   }},
   downloads:{async search(){return [];},async download(request){submitted=request;return 17;}}
 };
-const {newer,validateRelease,updateCommand}=await import("../extension/updates.mjs");
+const {newer,validateRelease,updateCommand,sessionUpdateCheck}=await import("../extension/updates.mjs");
 const next={product:"Jiying-Extension",channel:"stable",version:"0.4.17",notes:["下一版"],sha256:"1".repeat(64)};
 test("版本按数字比较，拒绝无效版本与错误产品",()=>{
   assert.ok(newer("0.4.16","0.4.9"));
@@ -125,4 +125,37 @@ test("持续失败最多三次，不写出半成品",async()=>{
   const mock={createWritable:async()=>({abort:async()=>{aborted=true;},close:async()=>assert.fail("不应提交")})};
   await assert.rejects(rangedDownload(mock,"",{size:4,tag:{value:'"1"'}},1,new AbortController().signal,()=>{}),/502/);
   assert.equal(count,3);assert.ok(aborted);
+});
+
+test("启动与后台就绪并发只检查一次，休眠复用标记，重开浏览器允许再次判断",async()=>{
+  let calls=0;
+  const state={};
+  const session={
+    async get(name){return {[name]:state[name]};},
+    async set(patch){Object.assign(state,patch);}
+  };
+  const check=async()=>{calls++;await Promise.resolve();};
+  const launch=sessionUpdateCheck(check,session);
+  await Promise.all([launch(),launch(),launch()]);
+  await launch();
+  assert.equal(calls,1);
+  assert.equal(state.updateSessionChecked,true);
+  await sessionUpdateCheck(check,session)();
+  assert.equal(calls,1);
+  delete state.updateSessionChecked;
+  await sessionUpdateCheck(check,session)();
+  assert.equal(calls,2);
+});
+test("启动检查异常时不留下成功标记，允许后续唤醒补查",async()=>{
+  let calls=0;
+  const state={};
+  const session={async get(){return state;},async set(data){Object.assign(state,data);}};
+  const launch=sessionUpdateCheck(async()=>{
+    if(++calls===1)throw Error("临时失败");
+  },session);
+  await assert.rejects(launch(),/临时失败/);
+  assert.equal(state.updateSessionChecked,undefined);
+  await Promise.all([launch(),launch()]);
+  assert.equal(calls,2);
+  assert.equal(state.updateSessionChecked,true);
 });

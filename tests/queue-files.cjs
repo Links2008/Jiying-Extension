@@ -35,7 +35,9 @@ let ctx;
     ignoreDefaultArgs:["--disable-extensions"],args:["--load-extension="+ext,"--no-first-run"],headless:true,
     acceptDownloads:true,viewport:{width:388,height:810},reducedMotion:"no-preference"});
   const sw=ctx.serviceWorkers()[0]||await ctx.waitForEvent("serviceworker",{timeout:10000});
-  const release={version:"0.5.1",notes:["测试"],sha256:require("node:crypto").createHash("sha256").update(zip).digest("hex")};
+  const version=JSON.parse(fs.readFileSync(path.join(ext,"manifest.json"),"utf8")).version
+    .replace(/\.(\d+)$/,(_,n)=>"."+(Number(n)+1));
+  const release={version,notes:["测试"],sha256:require("node:crypto").createHash("sha256").update(zip).digest("hex")};
   await sw.evaluate(release=>chrome.storage.local.set({autoCheck:false,lastTry:Date.now(),release}),release);
   const tab=await ctx.newPage();
   const errors=[];

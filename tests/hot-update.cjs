@@ -23,7 +23,12 @@ const getManifest = folder => JSON.parse(fs.readFileSync(path.join(folder, "mani
 const version = getManifest(source).version;
 let ctx, server, registered, tab;
 const live = process.env.LIVE === "1";
-const oldVersion = "0.4.24";
+const startup = process.env.STARTUP_HOT === "1";
+const toolbarMode = startup || process.env.TOOLBAR_HOT === "1";
+if (startup && (legacy || process.env.AUTO_HOT === "1")) {
+  throw Error("冷启动工具栏验收与旧助手、空闲安装模式分开运行。");
+}
+const oldVersion = legacy ? "0.4.24" : process.env.FROM_VERSION || "0.5.0";
 let feed, zip, readyToServe = true, zipRequests = 0;
 const errors = [];
 
@@ -94,12 +99,15 @@ function callHost(msg, confirm = true) {
       if (!readyToServe) return res.destroy();
       if (req.url !== "/feed") zipRequests++;
       const body = req.url==="/feed" ? Buffer.from(JSON.stringify(feed)) : zip;
-      res.writeHead(200,{"content-length":body.length});
+      res.writeHead(200,{"content-length":body.length, "Access-Control-Allow-Origin":"chrome-extension://"+extId,
+        "Access-Control-Allow-Private-Network":"true","Cache-Control":"no-store"});
       res.end(body);
     });
     await new Promise(resolve => server.listen(0,"127.0.0.1",resolve));
     const base = "http://127.0.0.1:" + server.address().port;
     // 只在测试副本中把固定 GitHub 入口和域名检查改为固定本地服务器。产品消息协议没有地址参数。
+    if(startup)fs.writeFileSync(updates,fs.readFileSync(updates,"utf8")
+      .replace(/^export const feed = .*$/m,'export const feed = "'+base+'/feed";'));
     ps = ps.replace(/^\$script:FeedUrl = .*$/m, '$script:FeedUrl = "' + base + '/feed"')
       .replace(/^\$script:ReleaseBase = .*$/m, '$script:ReleaseBase = "' + base + '"')
       .replace(/if \(\$Uri\.Scheme -cne 'https'[\s\S]+?\) \{\r?\n\s*throw "更新地址/, 'if ($Uri.Authority -ne "127.0.0.1:' + server.address().port + '") {\n            throw "更新地址');
@@ -164,10 +172,11 @@ function callHost(msg, confirm = true) {
   // 还原解压版首次安装的前置条件，仅在这次创建的空白浏览器资料中打开开发者模式。
   fs.mkdirSync(path.join(profileDir,"Default"),{recursive:true});
   save(path.join(profileDir,"Default","Preferences"),{extensions:{ui:{developer_mode:true}}});
-  ctx=await chromium.launchPersistentContext(profileDir,{
+  const launch = () => chromium.launchPersistentContext(profileDir,{
     executablePath:process.env.CHROME, ignoreDefaultArgs:["--disable-extensions"],
     args:["--load-extension="+extDir,"--no-first-run"], headless:true, viewport:{width:385,height:740}
   });
+  ctx=await launch();
   const sw=ctx.serviceWorkers()[0]||await ctx.waitForEvent("serviceworker",{timeout:15000});
   assert.equal(new URL(sw.url()).hostname,extId);
   if(!/msedge/i.test(process.env.CHROME)) {
@@ -181,54 +190,97 @@ function callHost(msg, confirm = true) {
     await setup.close();
   }
   const url = "chrome-extension://"+extId+"/sidepanel.html";
-  tab=await ctx.newPage();
-  tab.on("pageerror",e=>errors.push(e.message));
-  tab.setDefaultTimeout(12000);
-  await tab.goto(url.replace("sidepanel.html","manifest.json"));
-  await tab.evaluate(async data=>{
-    await chrome.storage.local.set({autoCheck:false,lastTry:Date.now(),lastCheck:Date.now(),offline:false,
-      userKeepToken:"keep-across-hot-reload", release:data});
-    localStorage.setItem("theme","dark");
-  },feed);
-  await tab.goto(url);
-  const install=tab.getByRole("button",{name:"立即更新",exact:true});
-  if(legacy){
-    await tab.getByLabel("打开设置").click();
-    await tab.getByText("当前版本 "+oldVersion,{exact:true}).waitFor();
-    const expand=tab.getByRole("button",{name:"查看 "+version+" 更新内容"});
-    if(await expand.isVisible())await expand.click();
-  }
-  await install.waitFor();
-  if(process.env.VERIFY_SHOT_DIR) await tab.screenshot({path:path.join(process.env.VERIFY_SHOT_DIR,"update-main.png")});
-  console.log("已从首页识别独立助手",info.hostVersion);
+  const manifestUrl=url.replace("sidepanel.html","manifest.json");
+  const inspect=async()=>{
+    const page=await ctx.newPage();
+    page.on("pageerror",e=>errors.push(e.message));
+    page.setDefaultTimeout(12000);
+    await page.goto(manifestUrl);
+    return page;
+  };
+  tab=await inspect();
   const beforeFetch=zipRequests;
-  if(legacy) {
-    copyTree(extDir);
-    assert.equal((await callHost({action:"apply",version,sha256:"0".repeat(64)})).ok,false);
-    assert.equal((await callHost({action:"apply",version,sha256:feed.sha256})).files,0);
-    console.log("通过 迁移后旧协议只允许确认磁盘现有版本，不执行安装");
+  let install;
+  if(startup) {
+    // 首次启动仅初始化临时资料。重开后不写更新状态、不调用检查接口、不打开侧栏。
+    await tab.evaluate(async()=>{
+      await chrome.storage.local.remove(["autoCheck","lastTry","lastCheck","release","prefetchFailure","offline"]);
+      await chrome.storage.local.set({userKeepToken:"keep-across-hot-reload"});
+      localStorage.setItem("theme","dark");
+    });
+    await ctx.close();
+    const cache=path.join(hostDir,"cache","release.zip");
+    if(fs.existsSync(cache))fs.unlinkSync(cache);
+    const boot=Date.now();
+    ctx=await launch();
+    tab=await inspect();
+    let ready=false,previous;
+    do {
+      const state=await tab.evaluate(async()=>{
+        const data=await chrome.storage.local.get(["release","lastCheck","offline","offlineReason","prefetchFailure"]);
+        return { ...data, badge:await chrome.action.getBadgeText({}), popup:await chrome.action.getPopup({}) };
+      });
+      const status=[state.lastCheck?state.lastCheck-boot:null,state.release?.version,state.badge,state.offline];
+      if(previous!==JSON.stringify(status))console.log("启动检查相对毫秒、版本、角标、离线",status);
+      previous=JSON.stringify(status);
+      if(state.offline)throw Error(state.offlineReason||"启动检查失败");
+      if(state.prefetchFailure)throw Error(state.prefetchFailure.error);
+      if(state.lastCheck>=boot && state.release?.version===version && state.badge==="更新" &&
+         state.popup?.endsWith("/quick-update.html") && fs.existsSync(cache)){
+        assert.equal(state.release.sha256,feed.sha256);
+        assert.equal(sha(fs.readFileSync(cache)),feed.sha256);
+        ready=true;
+        break;
+      }
+      await sleep(350);
+    }while(Date.now()-boot<(live?90000:40000));
+    assert.ok(ready,"重启后未自动拉取更新清单和正确安装包");
+    assert.equal(ctx.pages().some(page=>page.url()===url),false);
+    console.log("通过 冷启动未打开侧栏，自动获取清单、预下载校验和工具栏角标");
   } else {
-  await tab.evaluate(async()=>{
-    const result=await chrome.runtime.sendMessage({target:"background",action:"updates",data:{action:"auto",enabled:true}});
-    if(!result?.ok)throw Error(result?.error || "无法开启预下载");
-  });
-  const cachedBy=Date.now()+(live?90000:20000);
-  let cached=false;
-  do {
-    const next=await tab.evaluate(async()=> (await chrome.runtime.sendMessage({target:"background",action:"updates",data:{action:"read"}})).data);
-    if(next?.prefetched){cached=true;break;}
-    if(next?.prefetchFailure)throw Error(next.prefetchFailure.error);
-    await sleep(250);
-  }while(Date.now()<cachedBy);
-  assert.ok(cached,"未能完成自动预下载");
-  assert.equal(getManifest(extDir).version,oldVersion);
-  assert.equal(sha(fs.readFileSync(path.join(hostDir,"cache","release.zip"))),feed.sha256);
-  if(!live)assert.equal(zipRequests,beforeFetch+1);
-  console.log("通过 浏览器自动预下载、校验完成、等待安装");
+    await tab.evaluate(async data=>{
+      await chrome.storage.local.set({autoCheck:false,lastTry:Date.now(),lastCheck:Date.now(),offline:false,
+        userKeepToken:"keep-across-hot-reload",release:data});
+      localStorage.setItem("theme","dark");
+    },feed);
+    await tab.goto(url);
+    install=tab.getByRole("button",{name:"立即更新",exact:true});
+    if(legacy){
+      await tab.getByLabel("打开设置").click();
+      await tab.getByText("当前版本 "+oldVersion,{exact:true}).waitFor();
+      const expand=tab.getByRole("button",{name:"查看 "+version+" 更新内容"});
+      if(await expand.isVisible())await expand.click();
+    }
+    await install.waitFor();
+    if(process.env.VERIFY_SHOT_DIR)await tab.screenshot({path:path.join(process.env.VERIFY_SHOT_DIR,"update-main.png")});
+    console.log("已从首页识别独立助手",info.hostVersion);
+    if(legacy) {
+      copyTree(extDir);
+      assert.equal((await callHost({action:"apply",version,sha256:"0".repeat(64)})).ok,false);
+      assert.equal((await callHost({action:"apply",version,sha256:feed.sha256})).files,0);
+      console.log("通过 迁移后旧协议只允许确认磁盘现有版本，不执行安装");
+    } else {
+      await tab.evaluate(async()=>{
+        const result=await chrome.runtime.sendMessage({target:"background",action:"updates",data:{action:"auto",enabled:true}});
+        if(!result?.ok)throw Error(result?.error || "无法开启预下载");
+      });
+      const cachedBy=Date.now()+(live?90000:40000);
+      let cached=false;
+      do {
+        const next=await tab.evaluate(async()=> (await chrome.runtime.sendMessage({target:"background",action:"updates",data:{action:"read"}})).data);
+        if(next?.prefetched){cached=true;break;}
+        if(next?.prefetchFailure)throw Error(next.prefetchFailure.error);
+        await sleep(250);
+      }while(Date.now()<cachedBy);
+      assert.ok(cached,"未能完成自动预下载");
+      assert.equal(sha(fs.readFileSync(path.join(hostDir,"cache","release.zip"))),feed.sha256);
+      if(!live)assert.equal(zipRequests,beforeFetch+1);
+      console.log("通过 浏览器自动预下载、校验完成、等待安装");
+    }
   }
-  const deadline = Date.now() + (live ? 80000 : process.env.FAST_HOT ? 12000 : 30000);
+  if(!legacy)assert.equal(getManifest(extDir).version,oldVersion);
   let attempts=0;
-  if (process.env.TOOLBAR_HOT==="1") {
+  if (toolbarMode) {
     const toolbar=await tab.evaluate(async()=>[await chrome.action.getPopup({}),await chrome.action.getBadgeText({})]);
     assert.deepEqual(toolbar,[url.replace("sidepanel.html","quick-update.html"),"更新"]);
     const deny=await tab.evaluate(()=>chrome.runtime.sendMessage({target:"background",action:"toolbar-upgrade"}));
@@ -265,21 +317,30 @@ function callHost(msg, confirm = true) {
     await tab.getByRole("switch",{name:"空闲时自动热更新"}).click();
   } else await install.click();
   // Chromium 可能复用原来的 Worker 包装对象。只在读取到新版前端及真实后台版本时判定成功。
-  let page;
-  while(Date.now() < deadline) {
-    await sleep(400);
+  // 等待期间只读清单页，不反复启动整套侧栏。确认浏览器已加载新清单后再检查侧栏和后台。
+  // 预约是在导出结束后才进入安装阶段，单独计时，避免把操作弹窗的时间算作重载耗时。
+  const accepted=Date.now(),installDeadline=accepted+(live?180000:60000);
+  let page,probe,installedAt;
+  while(Date.now()<(installedAt?installedAt+30000:installDeadline)) {
+    await sleep(500);
     if(getManifest(extDir).version!==version)continue;
-    const next = await ctx.newPage();
+    if(!installedAt){
+      installedAt=Date.now();
+      console.log("磁盘已更新，等待加载新版",installedAt-accepted,"ms");
+    }
     try {
-      await next.goto(url, {timeout:3200});
-      const versions=await next.evaluate(async()=>[chrome.runtime.getManifest().version,
+      if(!probe||probe.isClosed())probe=await ctx.newPage();
+      await probe.goto(manifestUrl,{timeout:3200});
+      const loaded=await probe.evaluate(()=>chrome.runtime.getManifest().version);
+      if(loaded!==version)continue;
+      await probe.goto(url,{timeout:5000});
+      const versions=await probe.evaluate(async()=>[chrome.runtime.getManifest().version,
         (await chrome.runtime.sendMessage({target:"background",action:"updates",data:{action:"read"}})).data.current]);
-      if(++attempts<=3)console.log("实际版本",versions);
-      if(versions.every(v=>v===version)){page=next;break;}
+      if(versions.every(v=>v===version)){page=probe;break;}
     } catch (err) {if(++attempts<=3)console.log("重载等待",err.message.slice(0,300));}
-    await next.close().catch(()=>{});
   }
   if(!page){
+    console.log("页面提示",await tab.locator("body").innerText({timeout:1200}).then(v=>v.slice(-500)).catch(()=>"closed"));
     console.log("弹窗状态", await tab.evaluate(async()=>chrome.runtime.getContexts({contextTypes:["POPUP"]})).catch(()=>"closed"));
     for(const target of ctx.pages())if(target.url().endsWith("quick-update.html"))console.log(await target.locator("body").innerText());
     const mgmt=await ctx.newPage();
@@ -288,7 +349,9 @@ function callHost(msg, confirm = true) {
     console.log("隔离配置中的扩展状态", await mgmt.locator("extensions-item").allInnerTexts(),ctx.serviceWorkers().map(w=>w.url()));
     await mgmt.screenshot({path:path.join(dir,"debug.png")});
   }
-  assert.ok(page,"未能重载至目标版本");
+  assert.ok(installedAt,"未观察到安装清单切换");
+  assert.ok(page,"安装后未能重载至目标版本");
+  console.log("重载后已读到新版清单、侧栏和后台",Date.now()-installedAt,"ms");
   if(!live)assert.equal(zipRequests,beforeFetch+(legacy?0:1),"不应重复拉取已安装或已校验的包");
   assert.equal(getManifest(extDir).version,version);
   assert.equal(fs.existsSync(path.join(extDir,"host.ps1")),false);
@@ -301,10 +364,10 @@ function callHost(msg, confirm = true) {
   await page.getByRole("button",{name:"知道了"}).click();
   assert.equal(await page.getByText(/已自动热更新至/).count(),0);
   assert.deepEqual(errors,[]);
-  console.log("通过",live?"GitHub 正式源":"本地模拟源",legacy?"旧助手迁移重载":process.env.TOOLBAR_HOT==="1"?"工具栏图标一键更新":process.env.AUTO_HOT==="1"?"空闲自动更新":"侧栏首页一键更新",oldVersion,"->",version,"真实后台重载、设置保留、成功提示");
+  console.log("通过",live?"GitHub 正式源":"本地模拟源",legacy?"旧助手迁移重载":toolbarMode?"工具栏图标一键更新":process.env.AUTO_HOT==="1"?"空闲自动更新":"侧栏首页一键更新",oldVersion,"->",version,"真实后台重载、设置保留、成功提示");
 })().catch(async err=>{
   console.error(err.stack||err);
-  if(tab) console.error(await tab.evaluate(async()=>await chrome.runtime.sendMessage({target:"background",action:"updates",data:{action:"read"}})).catch(()=>""));
+  if(tab && tab.url().endsWith("/sidepanel.html")) console.error(await tab.evaluate(async()=>await chrome.runtime.sendMessage({target:"background",action:"updates",data:{action:"read"}})).catch(()=>""));
   process.exitCode=1;
 }).finally(async()=>{
   if(registered) reg("delete",regKey,"/f");

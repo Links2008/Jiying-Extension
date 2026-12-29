@@ -14,7 +14,7 @@ const node=process.execPath;
 const python=process.env.PYTHON || (win?"py":"python3");
 const pyArgs=!process.env.PYTHON && win?["-3"]:[];
 const env={...process.env,PYTHONUTF8:"1"};
-for(const key of ["LIVE","LIVE_COMPONENTS","AUTO_HOT","TOOLBAR_HOT","BUSY_HOT","FAST_HOT","LEGACY_EXTENSION","TEST_EXTENSION","TEST_UPDATER"])delete env[key];
+for(const key of ["LIVE","LIVE_COMPONENTS","FROM_VERSION","STARTUP_HOT","AUTO_HOT","TOOLBAR_HOT","BUSY_HOT","FAST_HOT","LEGACY_EXTENSION","TEST_EXTENSION","TEST_UPDATER"])delete env[key];
 const run=(command,args,custom={},input)=>{
   const result=spawnSync(command,args,{env:{...env,...custom},windowsHide:true,input,
     stdio:input?["pipe","inherit","inherit"]:"inherit"});
@@ -71,7 +71,8 @@ if(flags.has("--browser")){
   if(win) {
     series.push(["components-panel"],["hot-update"],["hot-update",{AUTO_HOT:"1",FAST_HOT:"1"}]);
     if(flags.has("--toolbar")){
-      series.push(["hot-update",{TOOLBAR_HOT:"1",FAST_HOT:"1"}],
+      series.push(["hot-update",{STARTUP_HOT:"1",FAST_HOT:"1"}],
+        ["hot-update",{TOOLBAR_HOT:"1",FAST_HOT:"1"}],
         ["hot-update",{TOOLBAR_HOT:"1",BUSY_HOT:"1",FAST_HOT:"1"}]);
     }
     if(flags.has("--desktop")) series.push(["native-components"],["native-media"],["components-panel",{LIVE_COMPONENTS:"1"}]);

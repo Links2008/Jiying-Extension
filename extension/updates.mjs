@@ -563,6 +563,19 @@ export async function maybeAutoHotUpdate(state, activeCount) {
   await beginInstall(state.release, activeCount, true);
 }
 
+// 合并启动事件与首次后台运行。仅在同一个浏览器会话内去重，Worker 休眠后无需再查一次。
+export function sessionUpdateCheck(check, session = chrome.storage.session) {
+  let currentCheck;
+  return () => currentCheck ??= (async () => {
+    if ((await session.get("updateSessionChecked")).updateSessionChecked) return;
+    await check();
+    await session.set({ updateSessionChecked: true });
+  })().catch(error => {
+    currentCheck = undefined;
+    throw error;
+  });
+}
+
 export async function updateCommand(action, data = {}, activeCount) {
   if (action === "check" || action === "daily") {
     const manual = action === "check";
