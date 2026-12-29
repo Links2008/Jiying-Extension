@@ -1,0 +1,58 @@
+#captions-control,#cue-panel {font-size:13px}
+#cue-actions {margin-top:12px;gap:7px}
+#cue-actions button {padding:6px 7px;flex:1 0 auto}
+#cue-advice,#cue-message {font-size:12px;margin-top:9px;overflow-wrap:anywhere}
+#cue-advice.error,#cue-message.error {color:var(--red,#be3e3e)}
+#cue-style {display:grid;gap:9px 13px;grid-template-columns:repeat(2,minmax(0,1fr));margin-top:12px}
+#cue-style label {color:var(--secondary)}
+#cue-style label:last-child {grid-column:span 2;display:flex;align-items:center;gap:15px}
+#cue-style input[type=range] {flex:1;min-width:0}
+#cue-style .check {display:flex;align-items:center;gap:3px;padding-top:22px;color:var(--text)}
+#cue-panel input,#cue-panel textarea,#cue-style select {
+  font:inherit;color:var(--text);background:var(--frost);border:1px solid var(--edge);
+  min-height:36px;padding:7px 9px;border-radius:8px;min-width:0;width:100%;margin-top:4px
+}
+#cue-panel input:focus-visible,#cue-panel textarea:focus-visible,#cue-style select:focus-visible {
+  outline:2px solid var(--accent);outline-offset:2px
+}
+#cue-style select option {background:var(--surface);color:var(--text)}
+#cue-panel {grid-column:1/-1;min-width:0;border-radius:16px;padding:clamp(15px,2vw,25px);border:1px solid var(--edge);background:var(--frost)}
+#cue-panel h2 {font-size:17px;font-weight:650;margin:0;white-space:nowrap}
+#cue-panel button {padding:6px 12px;min-height:34px}
+#cue-panel small {font-size:12px}
+.cue-toolbar,.cue-files,.cue-page,.cue-shift {display:flex;gap:10px;align-items:center}
+.cue-toolbar {margin-bottom:17px}
+.cue-files {margin-left:auto;flex:none}
+#cue-origin {white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:42%}
+.cue-body {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(18px,3.3vw,42px)}
+.cue-library,.cue-edit {min-width:0}
+#cue-search {margin-top:0!important}
+#cue-list {margin:10px -5px;max-height:298px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:0 5px;position:relative}
+#cue-list button {display:flex;gap:18px;text-align:left;align-items:center;width:100%;background:none;border-color:transparent;font-weight:400;margin:3px 0;padding:9px 12px}
+#cue-list button:hover,#cue-list button[aria-pressed=true] {background:var(--tint);color:var(--accent)}
+#cue-list button.playing {box-shadow:inset 3px 0 var(--accent)}
+#cue-list :is(span,small) {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#cue-list small {font-variant-numeric:tabular-nums;flex:none}
+.cue-page {justify-content:space-between}
+.cue-edit strong {font-size:15px}
+.cue-times {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:9px 0;color:var(--secondary);font-variant-numeric:tabular-nums}
+#cue-text {resize:vertical;min-height:82px!important;font-size:15px!important;line-height:1.6!important}
+.cue-edit-actions {margin-top:10px;justify-content:end}
+#cue-delete {margin-right:auto;background:transparent}
+.cue-shift {align-items:end;border-top:1px solid var(--line);margin:16px 0 8px;padding-top:12px}
+.cue-shift label {display:flex;align-items:center;gap:10px;flex:1;white-space:nowrap}
+.cue-shift input {margin-top:0!important;flex:1;max-width:135px}
+#cue-message:not(.error) {color:var(--accent)}
+@media(max-width:800px){
+  .cue-body {grid-template-columns:1fr}
+  #cue-list {max-height:158px}
+  .cue-toolbar {flex-wrap:wrap;gap:6px}
+  #cue-panel button {padding-left:8px;padding-right:8px}
+  .cue-files {gap:6px}
+  #cue-origin {display:none}
+  .cue-shift label {gap:4px}
+  .cue-edit-actions {gap:6px}
+}
+@media (prefers-reduced-motion:no-preference){
+  :root:not([data-motion=off]) :is(#cue-panel,#captions-control):not([hidden]){animation:studio-in .25s cubic-bezier(.32,.02,.18,1)}
+}

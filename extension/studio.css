@@ -1,0 +1,89 @@
+* { box-sizing:border-box }
+[hidden] { display:none!important }
+html,body { height:auto;min-height:100vh;width:100%;overflow:auto }
+body {
+  display:block;color:var(--text);accent-color:var(--action);font:14px/1.55 "Segoe UI","Microsoft YaHei UI",sans-serif;
+  background:radial-gradient(ellipse at 0 5%,color-mix(in srgb,var(--glow-a) var(--jy-glass),transparent),transparent 54%),
+    radial-gradient(ellipse at 100% 20%,color-mix(in srgb,var(--glow-b) var(--jy-glass),transparent),transparent 55%),
+    radial-gradient(ellipse at 48% 73%,color-mix(in srgb,var(--glow-c) var(--jy-glass),transparent),transparent 62%),var(--surface);
+}
+main { width:min(1210px,100%);margin:0 auto;padding:24px clamp(16px,3vw,40px) 32px }
+header,.heading,.line,.timeline,.tools,.modes {display:flex;align-items:center;gap:12px;min-width:0}
+header {margin-bottom:clamp(20px,4.8vh,44px)}
+header strong {font-weight:700;font-size:21px}
+header span {height:20px;width:1px;background:var(--edge)}
+header h1 {font-size:16px;font-weight:500;margin:0}
+header #replace,#compare {margin-left:auto}
+button {font:inherit;font-weight:550;line-height:20px;color:var(--text);padding:8px 13px;min-height:36px;border-radius:9px;border:1px solid var(--edge);background:var(--frost);cursor:pointer;transition:background .15s,border-color .15s,transform .15s}
+button:not(:disabled):hover,button[aria-pressed=true] {background:var(--tint);color:var(--accent);border-color:var(--accent)}
+button:not(:disabled):active {transform:scale(.98)}
+button:disabled {cursor:default;opacity:.55}
+button:focus-visible,input:focus-visible,canvas:focus-visible {outline:2px solid var(--accent);outline-offset:3px}
+button.primary {background:var(--action);color:#fff;border-color:transparent;min-height:44px}
+button.primary:not(:disabled):hover {background:var(--action-hover);color:white;border-color:transparent}
+#drop {
+  width:min(740px,100%);margin:12vh auto 0;min-height:clamp(350px,57vh,520px);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;
+  border:1px dashed color-mix(in srgb,var(--accent) 44%,var(--line));border-radius:22px;background:var(--frost);
+  box-shadow:0 22px 80px #23305e0a;transition:background .2s
+}
+#drop .glyph {display:grid;place-items:center;width:82px;height:82px;border-radius:23px;background:var(--tint);color:var(--accent)}
+.glyph svg {width:42px}
+#drop h2 {margin:20px 0 0;font-size:clamp(23px,3vw,30px);font-weight:680}
+#drop p {font-size:15px;margin:10px 0 28px}
+#drop button {font-size:15px;padding-inline:32px;margin-bottom:18px}
+body.drag #drop,body.drag #screen {outline:2px dashed var(--accent);background:var(--tint)}
+p,small {color:var(--secondary);font-size:13px;line-height:1.7;margin:0}
+#editor {display:grid;grid-template-columns:minmax(0,1fr) clamp(295px,29vw,355px);gap:clamp(16px,3vw,36px)}
+.preview,.controls {min-width:0}
+.heading {margin-bottom:15px;justify-content:space-between}
+.heading h2 {font-size:18px;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.heading small {flex:none;font-variant-numeric:tabular-nums}
+#screen {position:relative;display:grid;place-content:center;min-height:225px;height:clamp(295px,45vw,59vh);overflow:hidden;border-radius:14px;background:#0c0e12;box-shadow:0 10px 27px #18203c17}
+#frame {position:relative;max-width:100%;overflow:hidden}
+#canvas {display:block;width:100%;height:100%;cursor:crosshair;touch-action:none}
+#canvas[data-tool=none] {cursor:default;touch-action:auto}
+#box {position:absolute;outline:2px solid #fff;box-shadow:0 0 0 100vmax #05091d28;pointer-events:none}
+#box i {position:absolute;width:8px;height:8px;border-radius:3px;border:1px solid white;background:var(--action);transform:translate(-50%,-50%)}
+#box i:nth-child(2),#box i:nth-child(4) {left:100%}
+#box i:nth-child(3),#box i:nth-child(4) {top:100%}
+#flag {position:absolute;top:14px;left:14px;border:1px solid #ffffff33;border-radius:8px;padding:5px 10px;color:white;background:#101627cd;font-size:12px}
+.timeline,.tools {margin-top:16px}
+.timeline input {flex:1;min-width:0}
+.timeline output {font-variant-numeric:tabular-nums;flex:none;font-size:13px}
+#play {width:36px;height:36px;display:grid;place-items:center;padding:0;border-radius:50%}
+#play svg {width:19px}
+.tools button {font-size:13px}
+.controls {align-self:start;display:flex;flex-direction:column;gap:20px;border:1px solid var(--edge);background:var(--frost);padding:clamp(15px,2vw,23px);border-radius:16px}
+fieldset {min-width:0;border:0;margin:0;padding:0}
+legend {font-size:17px;font-weight:650;padding:0;margin-bottom:16px}
+.modes {flex-wrap:wrap;gap:7px}
+.modes button {font-size:13px;flex:1 0 auto;padding-inline:10px}
+#hint,#rangeHint {margin-top:12px}
+#box-info {margin-top:12px}
+#reset,#reveal {font-size:13px;padding:4px 0;min-height:24px;border:none;color:var(--accent);background:transparent}
+#reset:hover,#reveal:hover {text-decoration:underline}
+.divider {height:1px;background:var(--line);margin:19px 0}
+.line {justify-content:space-between}
+.line label {display:flex;align-items:center;gap:6px;font-weight:550}
+input[type=checkbox] {width:16px;height:16px;margin:0}
+#times {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:14px}
+#times label {font-size:13px;color:var(--secondary)}
+#times input {width:100%;margin-top:5px;background:var(--frost);color:var(--text);font-size:15px;border:1px solid var(--edge);padding:9px;border-radius:8px;font-variant-numeric:tabular-nums}
+.export {display:grid;gap:10px;text-align:center}
+.export small {font-size:12px}
+progress {width:100%;height:7px}
+#status {font-size:14px;margin-top:18px;overflow-wrap:anywhere;color:var(--accent)}
+#status.error {color:var(--red)}
+@media(max-width:800px){
+  #editor {grid-template-columns:1fr}
+  header {gap:8px}header h1 {font-size:14px}header strong {font-size:18px}
+  #replace,.tools button {font-size:12px;padding:6px 8px}
+  .tools {gap:6px}
+  #screen {height:min(56vw,48vh);min-height:180px}
+  .heading small {font-size:11px}
+}
+@media(prefers-reduced-motion:no-preference){
+  :root:not([data-motion=off]) :is(#drop,#editor,#times):not([hidden]) {animation:studio-in .25s cubic-bezier(.22,1,.36,1)}
+  @keyframes studio-in {from{transform:translateY(14px);opacity:.26}}
+}

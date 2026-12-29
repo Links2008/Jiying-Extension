@@ -2,3 +2,5 @@
 extension/** -text
 *.png binary
 *.zip binary
+updater/** -text
+updater/*.cmd -text whitespace=cr-at-eol

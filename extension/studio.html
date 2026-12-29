@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>本地视频工具 · 即影</title>
+  <link rel="icon" href="assets/logo.png">
+  <link rel="stylesheet" href="base.css">
+  <link rel="stylesheet" href="desktop.css">
+  <link rel="stylesheet" href="workspace.css">
+  <link rel="stylesheet" href="studio.css">
+  <link rel="stylesheet" href="captions.css">
+</head>
+<body>
+  <main>
+    <header>
+      <img width="34" height="34" src="assets/logo.png" alt="">
+      <strong>即影</strong><span></span><h1>本地视频工具</h1>
+      <button id="replace" hidden>更换视频</button>
+      <input type="file" id="picker" accept="video/*,.mkv,.m4v,.webm,.mov" hidden>
+    </header>
+    <section id="drop">
+      <div class="glyph"><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="5" y="9" width="38" height="30" rx="6"/><path d="M11 9v30M37 9v30M5 17h6M5 24h6M5 31h6M37 17h6M37 24h6M37 31h6M21 18l9 6-9 6z"/>
+      </svg></div>
+      <h2>把视频拖到这里</h2>
+      <p>修补画面、截取片段、添加字幕或提取音频。</p>
+      <button id="pick" class="primary">选择本地视频</button>
+      <small>仅在浏览器内处理，原文件保持不变。</small>
+    </section>
+    <div id="editor" hidden>
+      <section class="preview">
+        <div class="heading"><h2 id="name"></h2><small id="meta"></small></div>
+        <div id="screen">
+          <video id="source" preload="auto" playsinline hidden></video>
+          <div id="frame">
+            <canvas id="canvas" tabindex="0" aria-label="视频画面，拖动框选区域，按方向键微调"></canvas>
+            <div id="box"><i></i><i></i><i></i><i></i></div>
+          </div>
+          <span id="flag" hidden>效果预览</span>
+        </div>
+        <div class="timeline">
+          <button id="play" aria-label="播放" title="播放或暂停">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4v16l13-8z"/></svg>
+          </button>
+          <input id="position" type="range" min="0" max="1" step=".001" value="0" aria-label="预览位置">
+          <output id="clock">00:00</output>
+        </div>
+        <div class="tools">
+          <button id="mark-in">设为起点</button><button id="mark-out">设为终点</button>
+          <button id="compare" aria-pressed="false">预览修补</button>
+        </div>
+      </section>
+      <section class="controls">
+        <fieldset>
+          <legend>处理方式</legend>
+          <div class="modes">
+            <button data-mode="repair" aria-pressed="true">画面修补</button>
+            <button data-mode="blur" aria-pressed="false">局部模糊</button>
+            <button data-mode="mosaic" aria-pressed="false">马赛克</button>
+            <button data-mode="trim" aria-pressed="false">只截片段</button>
+            <button data-mode="audio" aria-pressed="false">提取音频</button>
+            <button data-mode="captions" aria-pressed="false">添加字幕</button>
+          </div>
+          <p id="hint">拖动框选固定区域，用周围画面填补。建议贴近边缘，避开人物和字幕。</p>
+          <div id="box-info" class="line"><small id="dimensions"></small><button id="reset">重置到右上角</button></div>
+          <div class="divider"></div>
+          <div class="line"><label><input id="trim" type="checkbox"> 截取片段</label><small id="length"></small></div>
+          <div id="times" hidden>
+            <label>开始时间<input id="start" type="text" maxlength="18" placeholder="00:00"></label>
+            <label>结束时间<input id="end" type="text" maxlength="18" placeholder="00:00"></label>
+          </div>
+          <p id="rangeHint" hidden>可填秒数或时:分:秒，最多保留三位小数。</p>
+          <div id="captions-control" hidden>
+            <div class="divider"></div>
+            <input type="file" id="cue-file" hidden accept=".srt,.vtt,text/vtt,application/x-subrip">
+            <div class="line">
+              <label><input type="checkbox" id="burn" checked> 烧录字幕</label>
+              <small id="cue-count"></small>
+            </div>
+            <div class="line" id="cue-actions">
+              <button type="button" id="cue-import">导入 SRT / VTT</button>
+              <button type="button" id="cue-add">添加一句</button>
+            </div>
+            <p id="cue-advice" role="status">可编辑已有字幕，或在播放位置添加新的一句。</p>
+            <div id="cue-style" hidden>
+              <label>字号
+                <select id="cue-size"><option value="3.5">小</option><option value="5" selected>标准</option><option value="6.5">大</option><option value="8">特大</option></select>
+              </label>
+              <label>位置
+                <select id="cue-position"><option value="bottom">画面下方</option><option value="top">画面上方</option></select>
+              </label>
+              <label>颜色
+                <select id="cue-color"><option value="#ffffff">白色</option><option value="#ffe481">浅黄</option><option value="#94efee">浅青</option></select>
+              </label>
+              <label class="check"><input type="checkbox" id="cue-bg"> 深色底</label>
+              <label>边距<input aria-label="字幕边距" type="range" value="7" min="2" max="25" id="cue-margin"></label>
+            </div>
+          </div>
+        </fieldset>
+        <div class="export">
+          <progress id="progress" max="1" value="0" hidden></progress>
+          <button id="save" class="primary">另存为 MP4</button>
+          <button id="cancel" hidden>停止导出</button>
+          <small>请保持本页打开，导出时会检查音画和时长。</small>
+        </div>
+      </section>
+      <section id="cue-panel" hidden aria-label="字幕编辑">
+        <fieldset>
+          <div class="cue-toolbar">
+            <h2>字幕编辑</h2>
+            <small id="cue-origin"></small>
+            <div class="cue-files"><button id="save-srt">保存 SRT</button><button id="save-vtt">保存 VTT</button></div>
+          </div>
+          <div class="cue-body">
+            <div class="cue-library">
+              <input id="cue-search" type="search" aria-label="查找字幕" placeholder="查找字幕或序号" maxlength="160">
+              <div id="cue-list" role="group" aria-label="字幕列表"></div>
+              <div class="cue-page">
+                <button id="cue-prev">上一页</button><small id="cue-page"></small><button id="cue-next">下一页</button>
+              </div>
+            </div>
+            <div class="cue-edit">
+              <div class="line"><strong id="cue-index"></strong><button id="cue-jump">定位画面</button></div>
+              <div class="cue-times">
+                <label>出现时间<input id="cue-start" maxlength="15" spellcheck="false"></label>
+                <label>消失时间<input id="cue-end" maxlength="15" spellcheck="false"></label>
+              </div>
+              <textarea id="cue-text" maxlength="2000" aria-label="字幕内容" placeholder="输入这句字幕，可换行"></textarea>
+              <div class="line cue-edit-actions">
+                <button id="cue-delete">移除这句</button>
+                <button id="cue-undo">撤销</button>
+                <button id="cue-apply" class="primary">应用修改</button>
+              </div>
+              <div class="cue-shift">
+                <label>整体偏移（秒）<input type="number" step="0.1" id="cue-offset" value="0.5" min="-86400" max="86400"></label>
+                <button id="cue-shift">调整全部</button>
+              </div>
+              <small>负数提前，正数延后。截取片段时，另存的字幕从片段起点重新计时。</small>
+              <div role="status" id="cue-message"></div>
+            </div>
+          </div>
+        </fieldset>
+      </section>
+    </div>
+    <div id="status" role="status" aria-live="polite"></div>
+    <button id="reveal" hidden>显示已保存的文件</button>
+  </main>
+  <script src="clip.js" defer></script>
+  <script src="studio.js" type="module"></script>
+</body>
+</html>

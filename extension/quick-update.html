@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>更新即影</title>
+  <link rel="stylesheet" href="quick-update.css">
+  <script src="quick-update.js" defer></script>
+</head>
+<body>
+  <header>
+    <img src="assets/logo.png" width="26" height="26" alt="">
+    <strong>即影</strong><span id="version"></span>
+  </header>
+  <main role="status" aria-live="polite">
+    <h1 id="phase">正在检查更新…</h1>
+    <progress id="progress" aria-label="更新进度" max="100"></progress>
+    <p id="detail">有任务时会等到空闲再安装。</p>
+  </main>
+  <button hidden id="panel">打开即影侧栏</button>
+</body>
+</html>

@@ -431,12 +431,12 @@
 .actual-panel .jy-times input:focus {outline:2px solid var(--accent);outline-offset:1px}
 .actual-panel .jy-clip .jy-hint {margin:6px 0 0}
 
+.actual-panel .jy-photo-outgoing {z-index:4;opacity:0;pointer-events:none;transition:none}
+.actual-panel .jy-deck-arrows {transition:opacity .15s cubic-bezier(.22,1,.36,1)}
 /* 翻片、首次扇开、选片弹窗与展开面板纯合成动效（严格遵守减少动态效果与键盘导航瞬切规则） */
 @media (prefers-reduced-motion:no-preference) {
-  :root:not([data-input=keyboard]) .actual-panel .jy-photo-front[data-flip=next] {animation:jy-flip-next .24s cubic-bezier(.22,1,.36,1)}
-  :root:not([data-input=keyboard]) .actual-panel .jy-photo-front[data-flip=prev] {animation:jy-flip-prev .24s cubic-bezier(.22,1,.36,1)}
   :root:not([data-input=keyboard]) .actual-panel .jy-deck-frame .jy-photo-mid,
-  :root:not([data-input=keyboard]) .actual-panel .jy-deck-frame .jy-photo-back {animation:jy-deck-spread .36s cubic-bezier(.24,.12,.18,1.08)}
+  :root:not([data-input=keyboard]) .actual-panel .jy-deck-frame .jy-photo-back {animation:jy-deck-spread .46s cubic-bezier(.24,.12,.18,1.12)}
 
   :root:not([data-input=keyboard]) .actual-panel .jy-picker-backdrop[data-state=open]::before {animation:jy-backdrop-in .15s ease-out both}
   :root:not([data-input=keyboard]) .actual-panel .jy-picker-backdrop[data-state=closing]::before {animation:jy-backdrop-out .12s ease-in both}
@@ -449,14 +449,6 @@
 }
 @keyframes jy-deck-spread {
   from {opacity:.2;transform:translate3d(0,0,0) scale(.94) rotate(0deg)}
-}
-@keyframes jy-flip-next {
-  from {opacity:.76;transform:translate3d(calc(var(--front-base-x,0px) + 16px),0,0) scale(.965) rotate(1.6deg)}
-  to {opacity:1}
-}
-@keyframes jy-flip-prev {
-  from {opacity:.76;transform:translate3d(calc(var(--front-base-x,0px) - 16px),0,0) scale(.965) rotate(-1.6deg)}
-  to {opacity:1}
 }
 @keyframes jy-backdrop-in {
   from {opacity:0}

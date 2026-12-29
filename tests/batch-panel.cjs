@@ -169,6 +169,11 @@ async function checkNoOverflow(tab, label) {
           }
         };
       }
+      if (msg?.action === "batch-start") {
+        const { rows } = msg.data;
+        window.submitted.push(...rows.map(row => ({ url: row.item.url, title: row.title, format: row.item.format })));
+        return { ok: true, data: { success: rows.length, skipped: [] } };
+      }
       if (msg?.action === "download") {
         window.submitted.push({ url: msg.data.url, title: msg.data.title, format: msg.data.format });
         return { ok: true, data: { id: "job-" + window.submitted.length } };
@@ -204,7 +209,9 @@ async function checkNoOverflow(tab, label) {
 
   // 网盘链接与 YouTube 播放列表提示条提前柔和提示
   await input.fill("https://pan.quark.cn/s/demo123");
-  await tab.locator(".jy-link-hint.is-warn").getByText(/网盘分享/).waitFor();
+  await tab.getByText(/已识别网盘分享/).waitFor();
+  await input.fill("https://pan.quark.cn/s/demo123 https://example.com/clip.mp4");
+  await tab.locator(".jy-link-hint.is-warn").getByText(/分开添加/).waitFor();
   await input.fill("https://www.youtube.com/watch?v=dQw4w9WgXcQ&list=PL_demo123");
   await tab.locator(".jy-playlist-bar").getByText(/播放列表 · 默认解析当前视频/).waitFor();
   await tab.locator(".jy-playlist-bar").getByRole("button", { name: /展开播放列表/ }).waitFor();
@@ -260,11 +267,22 @@ async function checkNoOverflow(tab, label) {
   await tab.mouse.move(cx, cy);
   await tab.mouse.down();
   await tab.mouse.move(cx - 68, cy, { steps: 6 });
+  await tab.evaluate(()=>{
+    const animate=Element.prototype.animate;
+    window.coverTimings=[];
+    Element.prototype.animate=function(keyframes,opts){
+      if (opts?.id?.startsWith("jy-cover-")) window.coverTimings.push([opts.id,opts.duration,opts.easing]);
+      return animate.call(this,keyframes,opts);
+    };
+  });
   await tab.mouse.up();
   assert.equal(await tab.locator(".jy-deck-frame").getAttribute("data-pos"), "middle");
   await tab.locator(".jy-current-notice").getByText(/模拟线路超时/).waitFor();
   assert.equal(await tab.getByLabel("当前视频分辨率").count(), 0);
 
+  const curves=await tab.evaluate(()=>window.coverTimings);
+  assert.ok(curves.some(([id,d,e])=>id==="jy-cover-in" && d>220 && d<370 && e==="cubic-bezier(.28,.06,.22,1)"),JSON.stringify(curves));
+  assert.ok(curves.some(([id])=>id==="jy-cover-out"));
   // 2c. 右键封面 -> 翻回第1条，验证独立分辨率不串台（第1条改 1080p 后翻片验证）
   await stage.click({ button: "right" });
   assert.equal(await tab.locator(".jy-deck-frame").getAttribute("data-pos"), "first");

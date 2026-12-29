@@ -1,0 +1,19 @@
+{
+  "name": "jiying-extension",
+  "private": true,
+  "description": "即影浏览器扩展的本地构建与回归测试",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node scripts/check.mjs",
+    "build:clip": "node scripts/build-clip.cjs",
+    "test:browser": "node scripts/check.mjs --browser",
+    "test:release": "node scripts/check.mjs --browser --desktop --toolbar"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12",
+    "mediabunny": "1.65.2",
+    "playwright-core": "1.57.0"
+  }
+}

@@ -24,9 +24,10 @@ function create(args,name){
 }
 const video=create(["testsrc2=size=3840x2160:duration=3:rate=8","-an","-c:v","libx264","-preset","ultrafast","-g","8","-threads","4"],"video.mp4");
 const audio=create(["anullsrc=channel_layout=stereo:sample_rate=48000:d=3","-c:a","aac"],"audio.m4a");
+const mono=create(["anullsrc=channel_layout=mono:sample_rate=44100:d=3","-c:a","aac","-b:a","64k"],"mono.m4a");
 const requests=[];
 const server=http.createServer((req,res)=>{
-  const body=req.url.includes("30280")?audio:video;
+  const body=req.url.includes("30280")?audio:req.url.includes("30232")?mono:video;
   const range=req.headers.range||"";
   const start=Number(/^bytes=(\d+)-/.exec(range)?.[1]||0);
   requests.push({method:req.method,range,url:req.url});
@@ -57,8 +58,9 @@ let ctx;
     ignoreDefaultArgs:["--disable-extensions"],args:["--load-extension="+ext,"--no-first-run","--host-resolver-rules=MAP *.bilivideo.com ~NOTFOUND, MAP api.bilibili.com ~NOTFOUND"],
     headless:true,acceptDownloads:true,viewport:{width:395,height:780},reducedMotion:"reduce"});
   const sw=ctx.serviceWorkers()[0]||await ctx.waitForEvent("serviceworker",{timeout:10000});
-  await sw.evaluate(()=>chrome.storage.local.set({autoCheck:false}));
   const panel=await ctx.newPage();
+  await panel.goto(sw.url().replace("background.js","manifest.json"));
+  await panel.evaluate(()=>chrome.storage.local.set({autoCheck:false}));
   const cdp=await ctx.newCDPSession(panel);
   await cdp.send("Browser.setDownloadBehavior",{behavior:"allow",downloadPath:files});
   await panel.goto(sw.url().replace("background.js","sidepanel.html"));
@@ -74,7 +76,8 @@ let ctx;
   await a.goto("https://www.bilibili.com/video/BV1oq4y1S7T1/");
   await a.evaluate(data=>{window.__playinfo__={data};},{dash:{duration:3,
     video:[{baseUrl:track("bad",30120),backupUrl:[track("good",30120)],codecs:"avc1.640033",width:3840,height:2160,frameRate:"8",bandwidth:4000000}],
-    audio:[{base_url:track("good",30280),codecs:"mp4a.40.2",bandwidth:160000}]}});
+    audio:[{base_url:track("good",30280),codecs:"mp4a.40.2",bandwidth:160000},
+      {base_url:track("good",30232),codecs:"mp4a.40.2",bandwidth:64000}]}});
   await a.bringToFront();
   const current=await call("sniff-start");
   const item=current.items.find(row=>row.height===2160);
@@ -95,7 +98,7 @@ let ctx;
   }
   assert.deepEqual(item.pair.mirrors.video,[track("good",30120)]);
   const id=crypto.randomUUID();
-  await sw.evaluate(async({id,pair})=>{
+  await panel.evaluate(async({id,pair})=>{
     const req=indexedDB.open("jiying-independent-v1",1);
     await new Promise((r,j)=>{req.onsuccess=r;req.onerror=j;});
     const db=req.result,tx=db.transaction("tasks","readwrite");
@@ -104,7 +107,7 @@ let ctx;
       parameters:{id,kind:"mux",pair,source:"bilibili",title:"4K test",threads:8,duration:3}});
     await new Promise((r,j)=>{tx.oncomplete=r;tx.onerror=j;});db.close();
   },{id,pair:{video:track("old",30120),audio:track("old",30280)}});
-  await panel.locator(".single-tabs button").last().evaluate(b=>b.click());
+  await panel.locator(".single-tabs button").nth(1).evaluate(b=>b.click());
   await panel.locator("[aria-label='刷新任务']").evaluate(b=>b.click());
   await panel.getByText("检查轨道",{exact:true}).click({timeout:5000});
   const message=panel.locator(".single-task-state [role=status]");
@@ -133,6 +136,20 @@ let ctx;
   assert.equal(gets.filter(r=>r.url.includes("30280")).length,1);
   assert.ok(gets.some(r=>r.range==="bytes=196608-"));
   console.log("通过 403 换同轨备用地址、206 连续补齐、音轨仅请求一次、原任务重试、4K 音画合并",JSON.stringify(data.streams),gets.length);
+  assert.deepEqual(item.audioTracks.map(t=>t.rate),[160000,64000]);
+  await assert.rejects(call("sniff-download",{url:item.url,audioOnly:true,audioRate:99999}),/原音轨已不可用/);
+  const job=await until((await call("sniff-download",{url:item.url,audioOnly:true,audioRate:64000,threads:2})).id);
+  assert.equal(job.status,"completed",job.error);
+  assert.equal(job.parameters.audioRate,64000);
+  assert.equal(job.parameters.pair.audio,track("good",30232));
+  const name=await panel.evaluate(async id=>(await chrome.downloads.search({id}))[0].filename,job.downloadId);
+  assert.ok(path.resolve(name).startsWith(files+path.sep));
+  const info=JSON.parse(execFileSync(process.env.FFPROBE,["-v","error","-show_entries","stream=channels,sample_rate,codec_name","-of","json",name],{encoding:"utf8",windowsHide:true}));
+  assert.deepEqual(info.streams,[{codec_name:"aac",sample_rate:"44100",channels:1}]);
+  assert.equal(requests.filter(r=>r.method==="GET"&&r.url.includes("30232")).length,1);
+  assert.equal(requests.filter(r=>r.method==="GET"&&r.url.includes("30280")).length,1);
+  assert.equal((await call("sniff-download",{url:item.url,audioOnly:true,audioRate:64000})).duplicate.id,job.id);
+  console.log("通过 原音轨选择、拒绝不存在音质、单声道 AAC 44100 Hz 实测、同分集音轨查重");
 })().catch(err=>{console.error(err.stack?.slice(0,550));process.exitCode=1;}).finally(async()=>{
   await ctx?.close();server.closeAllConnections();server.close();
 });

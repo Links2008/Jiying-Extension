@@ -153,3 +153,76 @@ test("更新包暂停、续传失败回退重下、中断与删文件状态识�
   assert.equal(synced.badge,true);
   assert.equal(badgeText,"新");
 });
+
+test("本地热更新支持宿主探测、活跃任务拦截、进度回传、重启标记与空闲自动开关", async () => {
+  const events = [];
+  let reloaded = false;
+  const origFetch = globalThis.fetch;
+  const origGetURL = globalThis.chrome.runtime.getURL;
+  const installId = "a".repeat(32);
+  globalThis.chrome.runtime.getURL = path => "chrome-extension://jiying/" + path;
+  globalThis.fetch = async url => ({ ok: true, json: async () => ({ installId }) });
+  const origConnect = globalThis.chrome.runtime.connectNative;
+  const origReload = globalThis.chrome.runtime.reload;
+  const origSend = globalThis.chrome.runtime.sendMessage;
+  globalThis.chrome.runtime.sendMessage = async msg => { events.push(msg); };
+  globalThis.chrome.runtime.reload = () => { reloaded = true; };
+  globalThis.chrome.runtime.connectNative = name => {
+    assert.equal(name, "com.jiying.extension_updater");
+    const msgListeners = [];
+    const discListeners = [];
+    return {
+      onMessage: { addListener: fn => msgListeners.push(fn) },
+      onDisconnect: { addListener: fn => discListeners.push(fn) },
+      disconnect() {},
+      postMessage(payload) {
+        queueMicrotask(() => {
+          if (payload.action === "ping") {
+            msgListeners.forEach(fn => fn({ type: "done", ok: true, hostVersion: "2.0.0", installedVersion:"0.4.23", installId }));
+          } else if (payload.action === "prepare") {
+            msgListeners.forEach(fn => fn({ type: "progress", stage: "download", percent: 50, bytesReceived: 500, totalBytes: 1000, speed: 204800 }));
+            msgListeners.forEach(fn => fn({ type: "ready", version: payload.version, nonce: "b".repeat(32) }));
+          } else if (payload.action === "commit") {
+            assert.equal(payload.nonce, "b".repeat(32));
+            msgListeners.forEach(fn => fn({ type: "done", ok: true, version: "0.4.25", files: 39 }));
+          }
+        });
+      }
+    };
+  };
+  try {
+    local.skip = "";
+    local.reminder = null;
+    local.release = { version: "0.4.25", notes: ["热更新测试"], sha256: "c".repeat(64) };
+    const status = await updateCommand("hot-status", {}, async () => 0);
+    assert.equal(status.hotHost.available, true);
+    assert.equal(status.hotHost.hostVersion, "2.0.0");
+
+    await assert.rejects(
+      updateCommand("hot-update", { version: "0.4.25" }, async () => 1),
+      /请先完成或取消队列中的任务/
+    );
+
+    const applied = await updateCommand("hot-update", { version: "0.4.25" }, async () => 0);
+    assert.equal(applied.ok, true);
+    assert.equal(applied.restarting, true);
+    assert.equal(local.justUpdated.to, "0.4.25");
+    assert.ok(events.some(e => e.action === "hot-update-progress" && e.data?.percent === 50));
+    assert.ok(events.some(e => e.action === "hot-update-progress" && e.data?.stage === "restarting"));
+    await new Promise(resolve=>setTimeout(resolve,330));
+    assert.equal(reloaded, true);
+
+    const on = await updateCommand("auto-hot", { enabled: true }, async () => 1);
+    assert.equal(on.autoHotUpdate, true);
+    const off = await updateCommand("auto-hot", { enabled: false }, async () => 0);
+    assert.equal(off.autoHotUpdate, false);
+    await updateCommand("dismiss-updated", {}, async () => 0);
+    assert.equal(local.justUpdated, undefined);
+  } finally {
+    globalThis.fetch = origFetch;
+    globalThis.chrome.runtime.getURL = origGetURL;
+    globalThis.chrome.runtime.connectNative = origConnect;
+    globalThis.chrome.runtime.reload = origReload;
+    globalThis.chrome.runtime.sendMessage = origSend;
+  }
+});

@@ -34,7 +34,7 @@
     try { return {available:true,duration,clip:validate(range,duration)}; }
     catch (error) {return {available:true,duration,error:error.message};}
   }
-  function Editor({React,info,range,change}) {
+  function Editor({React,info,range,change,engine=false}) {
     const h=React.createElement;
     const field=(key,label)=>h("label",null,label,h("input",{type:"text","aria-label":label,
       value:range[key],maxLength:18,placeholder:"00:00",spellCheck:false,autoComplete:"off",
@@ -46,7 +46,7 @@
       h(globalThis.JiyingMotion.Fold,{React,open:!!range},range && h("div",null,h("div",{className:"jy-times"},field("start","开始时间"),field("end","结束时间")),
         info.error ? h("p",{role:"alert",className:"inline-error"},info.error) :
           h("p",{className:"jy-hint"},"片段 "+clock(info.clip.end-info.clip.start)+" · 可填秒数或时:分:秒"),
-        h("p",{className:"jy-hint"},"先下载完整视频，再在浏览器内截取。仅保存所选片段。"))));
+        h("p",{className:"jy-hint"},engine?"先下载完整视频，再由本机引擎截取。仅保存所选片段。":"先下载完整视频，再在浏览器内截取。仅保存所选片段。"))));
   }
   globalThis.JiyingClip={seconds,clock,validate,name,state,Editor};
 })();

@@ -1,0 +1,132 @@
+/* 将桌面端的蓝色滑块、轻雾底板与窄边栏组合。 */
+:root { --jy-glass:100%; --jy-curve: cubic-bezier(.22,1,.36,1); }
+:root[data-accent=jade] { --action:#087566; --accent:#086c60; --action-hover:#05695a; --glow-b:#88d6c342 }
+:root[data-accent=amber] { --action:#ac530e; --accent:#a2490a; --action-hover:#914205; --glow-b:#dfbe894b }
+:root[data-accent=iris] { --action:#7851c2; --accent:#653abb; --action-hover:#6841b2; --glow-b:#b8a1ff49 }
+:root[data-accent=jade][data-theme=dark] { --accent:#7cdebb; --action:#087766 }
+:root[data-accent=amber][data-theme=dark] { --accent:#ffbd78; --action:#9f510e }
+:root[data-accent=iris][data-theme=dark] { --accent:#cdb5ff; --action:#7452bb }
+:root[data-accent] { --tint:color-mix(in srgb,var(--action) 10%,transparent) }
+:root[data-theme=dark][data-accent] { --tint:color-mix(in srgb,var(--action) 21%,transparent) }
+.actual-panel { background:
+  radial-gradient(ellipse at 0% 12%,color-mix(in srgb,var(--glow-a) var(--jy-glass),transparent),transparent 54%),
+  radial-gradient(ellipse at 93% 6%,color-mix(in srgb,var(--glow-b) var(--jy-glass),transparent),transparent 49%),
+  radial-gradient(ellipse at 65% 47%,color-mix(in srgb,var(--glow-c) var(--jy-glass),transparent),transparent 54%),var(--surface);
+  accent-color:var(--action);
+}
+.actual-panel .single-tabs { grid-template-columns:repeat(3,minmax(0,1fr)) }
+.actual-panel .single-tab-indicator { width:calc((100% - 8px)/3); border-color:var(--action) }
+.actual-panel .single-tabs>button { display:flex; gap:5px; padding-inline:2px; min-width:0; white-space:nowrap }
+.actual-panel .single-tabs>button small { flex:none; font-size:10px; line-height:16px; padding:0 3px; font-variant-numeric:tabular-nums }
+:root .actual-panel .single-panel-footer .button.primary { background:var(--action); border-color:var(--action) }
+:root .actual-panel .single-panel-footer .button.primary:not(:disabled):hover {background:var(--action-hover)}
+.actual-panel .desktop-mark { color:var(--accent) }
+.actual-panel .jy-home-tools, .jy-inline-tools { display:flex; align-items:center; flex-wrap:wrap; gap:7px; margin:12px 0 0 }
+.actual-panel :is(.jy-inline-tools,.jy-home-tools,.jy-multi-actions,.jy-tool-head) button,
+.actual-panel button.jy-enqueue-all {
+  display:inline-flex; align-items:center; justify-content:center; gap:6px; min-width:0; border-radius:8px;
+  padding:6px 10px; min-height:32px; border:1px solid var(--line); background:var(--frost);
+  color:var(--text); font-size:12px; line-height:18px; font-weight:500;
+}
+.actual-panel .jy-home-tools button { color:var(--secondary); padding-inline:12px; min-height:34px }
+.actual-panel .jy-home-tools button svg { color:var(--accent) }
+.actual-panel :is(.jy-inline-tools,.jy-home-tools,.jy-multi-actions,.jy-tool-head) button:not(:disabled):hover,
+.actual-panel button.jy-enqueue-all:hover {color:var(--accent); border-color:var(--accent);background:var(--tint)}
+.actual-panel button.jy-enqueue-all { width:100%; background:var(--tint); color:var(--accent) }
+.actual-panel .jy-import {
+  position:fixed; inset:0; margin:auto; padding:18px; width:min(432px,calc(100vw - 24px)); max-width:100%;
+  max-height:calc(100dvh - 30px); overflow-y:auto; overscroll-behavior:contain;
+  border:1px solid var(--edge); border-radius:16px; box-sizing:border-box;
+  color:var(--text); background:var(--surface); box-shadow:0 18px 64px #090d2638;
+}
+.jy-import::backdrop { background:rgba(18,22,34,.42); backdrop-filter:blur(4px) }
+.jy-box-head,.jy-import-foot,.jy-tool-head,.jy-swatches,.jy-fold-heading {
+  display:flex; align-items:center; justify-content:space-between; gap:8px; min-width:0
+}
+.actual-panel .jy-box-head h3 { margin:0; font-size:16px; font-weight:650 }
+.jy-box-head button { display:grid;place-items:center; background:transparent; color:var(--secondary); border:none; height:30px; width:30px; border-radius:8px }
+.jy-box-head button:hover { background:var(--tint) }
+.actual-panel .jy-import p,.jy-import-foot>span,.jy-tool-head>span { font-size:12px; line-height:1.6; color:var(--secondary); margin:5px 0 12px }
+.actual-panel .jy-import textarea {
+  display:block; width:100%; box-sizing:border-box; resize:vertical; min-height:118px; height:min(27dvh,210px);
+  padding:10px; border-radius:10px; border:1px solid var(--edge); background:var(--frost); color:var(--text);
+  font:inherit; font-size:13px; line-height:1.7; outline:none; overflow-wrap:anywhere;
+}
+.actual-panel .jy-import textarea:is(:focus,[data-drag=true]) { border-color:var(--accent); box-shadow:0 0 0 2px var(--tint) }
+.actual-panel .jy-inline-tools button:last-child { color:var(--secondary); margin-left:auto; border-color:transparent; background:transparent }
+.actual-panel .jy-inline-tools button { padding:5px 7px }
+.jy-import-foot { margin-top:14px; padding-top:14px; border-top:1px solid var(--line) }
+.jy-import-foot>span { margin:0; font-variant-numeric:tabular-nums; overflow-wrap:anywhere }
+.jy-import-foot .jy-btn { flex:none; min-height:36px }
+.jy-tab-list { display:grid; gap:4px; margin-top:10px; overflow:auto; max-height:24dvh }
+.jy-tab-list label { display:flex; align-items:center; padding:6px 3px; min-width:0; gap:8px }
+.jy-tab-list label span { font-size:12px; white-space:nowrap; text-overflow:ellipsis; overflow:hidden }
+.jy-queue-tools { margin-top:7px; min-width:0 }
+.jy-tool-head>span { margin:0; font-variant-numeric:tabular-nums }
+.actual-panel .jy-tool-head button { color:var(--accent);padding:3px 5px; min-height:29px; background:transparent; border:0; gap:1px }
+.jy-multi-actions { display:flex; flex-wrap:wrap; gap:6px; padding:6px 0 8px }
+.actual-panel .jy-multi-actions button { padding:5px 7px; min-height:30px }
+.jy-tool-head button[aria-expanded=true] svg,.jy-fold-heading[aria-expanded=true] svg { transform:rotate(90deg) }
+.actual-panel .jy-options { min-width:0 }
+.jy-options .jy-fold-heading { width:100%; text-align:left; margin:0; padding:0; color:var(--text); background:none; border:0 }
+.jy-fold-heading>span { min-width:0; display:grid; gap:4px }
+.jy-fold-heading strong { font-size:14px; line-height:20px; font-weight:600 }
+.jy-fold-heading small { font-size:12px; color:var(--secondary); text-overflow:ellipsis; overflow:hidden; white-space:nowrap }
+.jy-fold-heading svg { flex:none; color:var(--secondary) }
+.jy-options-body { padding-top:14px; min-width:0 }
+.actual-panel .jy-options .jy-pref-check { display:flex; justify-content:space-between; align-items:center; min-height:26px; cursor:pointer }
+.jy-pref-check input,.jy-tab-list input,.jy-track input[type=checkbox] { accent-color:var(--action); width:16px; height:16px; flex:none; margin:0 }
+.actual-panel .jy-options input[type=text],.actual-panel .jy-track input[type=text],
+.actual-panel .jy-drive input:not([type=checkbox]),.actual-panel .jy-drive select,.actual-panel .jy-track select {
+  box-sizing:border-box; display:block; width:100%; height:35px; padding:0 9px; min-width:0; color:var(--text);
+  outline:none; font-size:12px; border:1px solid var(--edge); border-radius:8px; background:var(--frost)
+}
+.actual-panel .jy-options input[type=text]:focus,.actual-panel .jy-drive input:focus,.actual-panel .jy-track input:focus { border-color:var(--accent) }
+.jy-options input[type=range] { width:100%; margin:0; min-width:0 }
+.jy-swatches { margin-bottom:10px; gap:11px; padding-right:4px }
+.jy-swatches span { margin-right:auto }
+.jy-swatches button { border-radius:50%; height:23px; width:23px; padding:0; background:var(--swatch); border:2px solid var(--surface) }
+.jy-swatches [aria-pressed=true] { outline:1.5px solid var(--swatch);outline-offset:1px }
+.jy-swatches [data-color=blue] { --swatch:#4359e6 }
+.jy-swatches [data-color=jade] { --swatch:#119985 }
+.jy-swatches [data-color=amber] { --swatch:#cc6d13 }
+.jy-swatches [data-color=iris] { --swatch:#8058d5 }
+@media (max-width:365px) {
+  .actual-panel .single-tabs>button {font-size:12px;gap:3px}
+  .actual-panel .single-tabs>button:has(small) .icon {display:none}
+  .actual-panel .jy-import {padding:14px}
+  .actual-panel .jy-inline-tools {gap:5px}
+  .actual-panel .jy-inline-tools button {padding:5px;gap:4px}
+}
+@media (max-width:300px) {
+  .actual-panel .single-tabs>button :is(svg,.icon) {display:none}
+}
+@media (prefers-reduced-motion:no-preference) {
+  :root:not([data-input=keyboard]) .actual-panel .jy-import[open] {animation:jy-rise .25s var(--jy-nav-curve,var(--jy-curve)) both}
+  :root:not([data-input=keyboard]) .actual-panel :is(.jy-tool-head button,.jy-fold-heading) svg {transition:transform .25s var(--jy-curve)}
+  :root:not([data-input=keyboard]) .actual-panel :is(.jy-inline-tools,.jy-home-tools,.jy-multi-actions) button {transition:color .15s, background .15s, border-color .15s, transform .15s var(--jy-curve)}
+  .actual-panel :is(.jy-inline-tools,.jy-home-tools,.jy-multi-actions) button:active {transform:scale(.97)}
+  :root:not([data-input=keyboard]) .actual-panel .single-task {animation:jy-rise .25s var(--jy-nav-curve,var(--jy-curve)) backwards}
+}
+@keyframes jy-rise { from { opacity:.26; transform:translateY(14px) } to { opacity:1; transform:none } }
+:root[data-motion=off] *, :root[data-motion=off] *::after,:root[data-motion=off] *::before {
+  transition:none!important;animation:none!important;scroll-behavior:auto!important
+}
+
+.actual-panel :is(.jy-import,.jy-drive) .jy-btn.primary {font-size:13px; font-weight:600; color:white; background:var(--action); padding:7px 16px; border-radius:9px; border:none}
+.actual-panel :is(.jy-import,.jy-drive) .jy-btn.primary:disabled {opacity:.54}
+.actual-panel :is(.jy-import,.jy-drive) .jy-btn.primary:not(:disabled):hover {background:var(--action-hover)}
+
+.jy-track,.jy-row-media>summary {display:flex;align-items:center;gap:10px;font-size:12px;font-weight:550;color:var(--text);padding:7px 0}
+.jy-track select {min-width:0;flex:1;color:var(--text);padding:5px;border:1px solid var(--line);border-radius:7px;background:var(--card)}
+.jy-row-media {border-block:1px solid var(--line);margin-top:6px}
+.jy-row-media>summary {list-style:none;cursor:pointer}
+.jy-row-media>summary small {margin-left:auto;color:var(--muted);font-size:11px;font-weight:400}
+.jy-row-media>summary svg {color:var(--muted);transition:transform .2s var(--jy-curve)}
+.jy-row-media[open]>summary svg {transform:rotate(90deg)}
+.jy-row-media fieldset {padding:0 0 8px;margin:0;border:0;min-width:0}
+.jy-row-media .jy-clip {padding:0;border:none;background:transparent;box-shadow:none;margin:0}
+
+.actual-panel .jy-home-tools {display:grid;grid-template-columns:repeat(4,max-content);gap:6px;justify-content:start}
+.actual-panel .jy-home-tools button {padding-inline:8px;gap:4px}
+@media(max-width:365px){.actual-panel .jy-home-tools {grid-template-columns:repeat(2,minmax(0,1fr))}}

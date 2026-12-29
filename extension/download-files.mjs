@@ -24,7 +24,7 @@ export async function localFile(task,fresh=false) {
   return value;
 }
 export async function withFiles(tasks,refresh) {
-  const queue=tasks.filter(t=>t.status==="completed");
+  const queue=tasks.filter(t=>t.status==="completed" && t.kind!=="engine");
   let next=0;
   async function worker(){
     while(next<queue.length){
@@ -55,6 +55,7 @@ export function mediaKey(task){
       source=["url",link.href];
     }catch{return "";}
   }
+  if(cid && p.audioRate)source.push("aac",p.audioRate);
   if(!audio && (cid||yt)){
     const height=task.height||p.height;
     if(!height)return "";
@@ -66,9 +67,11 @@ export function mediaKey(task){
 export async function existingTask(task,tasks) {
   const key=mediaKey(task);
   if(!key)return null;
-  for(const item of tasks){
-    if(task.id===item.id || !["completed","queued","running","paused","downloading"].includes(item.status) ||
-      key!==mediaKey(item))continue;
+  // 已有在途任务时优先拦截，即便用户确认过同一文件的一条旧记录。
+  const candidates=tasks.filter(item=>mediaKey(item)===key && item.id!==task.id);
+  candidates.sort((a,b)=>Number(a.status==="completed")-Number(b.status==="completed"));
+  for(const item of candidates){
+    if(!["completed","queued","running","paused","downloading"].includes(item.status))continue;
     const active=item.status!=="completed";
     const file=active?null:await localFile(item,true);
     if(!active && file.state!=="present")continue;

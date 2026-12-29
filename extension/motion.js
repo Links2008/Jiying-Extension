@@ -4,28 +4,31 @@
   const reduced=matchMedia("(prefers-reduced-motion: reduce)");
   const animations=new WeakMap(),running=new Set();
   function enabled(){
-    return !reduced.matches && document.visibilityState==="visible" &&
+    return document.documentElement.dataset.motion!=="off" && !reduced.matches && document.visibilityState==="visible" &&
       document.documentElement.dataset.input!=="keyboard" && !!Element.prototype.animate;
   }
-  // 按桌面版 NavigationEase 的步长规则在 60 Hz 采样，浏览器在相邻采样点间连续插值。
-  function navCurve(frames,step){
-    if (!CSS.supports("animation-timing-function","linear(0,1)")) return smooth;
-    const points=[0];
-    for(let n=1;n<frames;n++){
-      const t=n/frames;
-      let lo=0,hi=1;
-      for(let i=0;i<16;i++){
-        const u=(lo+hi)/2;
-        if (3*u*(1-u)*(.22*(1-u)+.36*u)+u**3<t) lo=u;
-        else hi=u;
-      }
-      const cap=Math.max((t-.4)/.6,points[n-1]+step);
-      points.push(+Math.min(1-(1-(lo+hi)/2)**3,cap).toFixed(5));
-    }
-    return "linear("+[...points,1].join(",")+")";
-  }
-  const incoming=navCurve(15,.12),outgoing=navCurve(9,.16);
+  // 与桌面版 NavigationIndicator.Glide、NavigationFadeIn / FadeOut 一致。
+  // 把位移和透明度采样到同一条合成动画，换向时两者始终来自同一帧。
+  const incoming="cubic-bezier(.32,.02,.18,1)";
   document.documentElement.style.setProperty("--jy-nav-curve",incoming);
+  function cubic(t,x1,y1,x2,y2) {
+    const bezier=(p,a,b)=>3*p*(1-p)*((1-p)*a+p*b)+p*p*p;
+    if(t===0||t===1)return t;
+    let lo=0,hi=1;
+    for(let n=0;n<16;n++){
+      const mid=(lo+hi)/2;
+      if(bezier(mid,x1,x2)<t)lo=mid;else hi=mid;
+    }
+    return bezier((lo+hi)/2,y1,y2);
+  }
+  const values=[false,true].map(enter=>Array.from({length:41},(_,n)=>{
+    const t=n/40;
+    return [cubic(t,.32,.02,.18,1),enter?cubic(t,.39,0,.26,1):cubic(t,.27,.52,.42,1)];
+  }));
+  const pageFrames=(from,to)=>values[to.alpha].map(([translation,fade])=>frame({
+    y:from.y+(to.y-from.y)*translation,alpha:from.alpha+(to.alpha-from.alpha)*fade
+  }));
+  const index={download:0,pan:0,engine:0,tasks:1,history:2,settings:3};
 
   function cancel(node) {
     const a=animations.get(node);
@@ -65,14 +68,15 @@
   // 换向时取实时位置和透明度，连续点击第三页时只保留更清晰的一页退出。
   function capture(stage,next) {
     if (!enabled()) return null;
-    let from={y:8,alpha:0},leaving=null;
+    const direction=(index[next]??0)<(index[stage.dataset.pane]??0)?-1:1;
+    let from={y:14*direction,alpha:0},leaving=null;
     for(const node of stage.children){
       if(node.hidden)continue;
       const point=position(node);
       if(node.dataset.view===next)from=point;
       else if(point.alpha>(leaving?.alpha??.01))leaving={...point,key:node.dataset.view};
     }
-    return {from,leaving};
+    return {from,leaving,direction};
   }
   function play(stage,plan,done){
     const key=stage.dataset.pane;
@@ -81,7 +85,7 @@
       node.inert=!active;
       if(!plan || node.hidden){cancel(node);continue;}
       if(active){
-        move(node,"jy-page-in",[frame(plan.from),frame({y:0,alpha:1})],fast,incoming);
+        move(node,"jy-page-in",pageFrames(plan.from,{y:0,alpha:1}),fast,"linear");
       }else if(plan.leaving?.key===node.dataset.view){
         // 第三个目标到来时，让原本正在退出的那一页走完余下的时间。
         const current=animations.get(node);
@@ -92,7 +96,7 @@
           };
           continue;
         }
-        move(node,"jy-page-out",[frame(plan.leaving),frame({y:-4,alpha:0})],quick,outgoing,done,true);
+        move(node,"jy-page-out",pageFrames(plan.leaving,{y:-plan.direction*5,alpha:0}),105,"linear",done,true);
       }
     }
   }
@@ -137,8 +141,8 @@
       }
       const card=box.querySelector(".media-details,.jy-list");
       if (!card)return;
-      const frames=[frame({y:8,alpha:.52}),frame({y:0,alpha:1})];
-      move(card,"jy-result-in",frames);
+      const frames=[frame({y:14,alpha:.26}),frame({y:0,alpha:1})];
+      move(card,"jy-result-in",frames,fast,smooth);
       if(footer){
         if(!footerShown.current) move(footer,"jy-action-in",frames);
         footerShown.current=true;
@@ -190,5 +194,46 @@
     return React.createElement("div",{className:"jy-fold",ref:node,"aria-hidden":!open},
       React.createElement("div",null,open||present?saved.current:null));
   }
-  globalThis.JiyingMotion={capture,play,useParse,useProgress,Fold,enabled};
+  // 桌面版 CoverEase。交替抬起两张实体封面，在中央交接层级，拖动释放只走剩余行程。
+  function useDeckTurn(React,ref,turn,url) {
+    React.useLayoutEffect(()=>{
+      const root=ref.current;
+      if(!root || !turn.dir || turn.to!==url || !enabled())return;
+      const front=root.querySelector(".jy-photo-front"),old=root.querySelector(".jy-photo-outgoing");
+      if(!front||!old)return;
+      const side=turn.dir,remaining=Math.min(1,Math.max(.02,1-(turn.moved||0)));
+      const duration=Math.round(370*Math.sqrt(remaining));
+      const distance=root.clientWidth*37/264;
+      const inset=pos=>pos==="first"?-5:pos==="last"?5:0;
+      const end=inset(root.parentElement.dataset.pos);
+      const frames=[],other=[],chip=[],back=[];
+      for(let i=0;i<=40;i++){
+        const t=remaining*(1-i/40),lift=Math.sin(Math.PI*t);
+        function pose(x,shift,angle,scale) {
+          const dx=x+(distance*shift-x)*lift;
+          return "translate3d("+dx.toFixed(3)+"px,"+(-5*lift).toFixed(3)+"px,0) rotate("+
+            (angle+shift*lift*3).toFixed(3)+"deg) scale("+(scale+(.94-scale)*lift).toFixed(4)+")";
+        }
+        const coming=pose(end*(1-t)+side*15*t,side,side*4*t,1-.07*t);
+        const going=pose(inset(turn.pos)*t-side*15*(1-t),-side,-side*4*(1-t),.93+.07*t);
+        frames.push({transform:i===0&&turn.reverse?turn.reverse:coming,opacity:1});
+        // 底片始终不透明，上层沿着运动方向收边，避免两张图的人物和文字半透明重叠。
+        const wipe=Math.min(100,Math.max(0,(.8-t)/.6*100));
+        const clip="inset(0 "+(side>0?wipe:0)+"% 0 "+(side<0?wipe:0)+"% round 10px)";
+        other.push({transform:i===0&&turn.previous?turn.previous:going,opacity:1,clipPath:clip});
+        chip.push({opacity:Math.max(0,1-1.35*lift)});
+        back.push({opacity:.86-.68*lift});
+      }
+      const curve="cubic-bezier(.28,.06,.22,1)";
+      move(front,"jy-cover-in",frames,duration,curve);
+      move(old,"jy-cover-out",other,duration,curve);
+      for(const node of root.querySelectorAll(".jy-photo-back,.jy-photo-mid"))move(node,"jy-cover-stack",back,duration,curve);
+      const label=root.querySelector(".jy-deck-chip");
+      if(label)move(label,"jy-cover-label",chip,duration,curve);
+      const title=root.closest(".jy-list")?.querySelector(".jy-batch-detail");
+      if(title)move(title,"jy-cover-detail",[{opacity:.3,transform:"translateY(3px)"},{opacity:1,transform:"translateY(0)"}],225,smooth);
+      return ()=>{for(const node of [front,old,label,title,...root.querySelectorAll(".jy-photo-back,.jy-photo-mid")])if(node)cancel(node);};
+    },[turn.tick,url]);
+  }
+  globalThis.JiyingMotion={capture,play,useParse,useProgress,useDeckTurn,Fold,enabled,finish};
 })();

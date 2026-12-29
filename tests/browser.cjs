@@ -231,20 +231,20 @@ async function capture(name) {
     console.log("通过 GitHub 在线检查",online.current);
   }
   await tab.evaluate(async()=>chrome.storage.local.set({lastCheck:Date.now(),offline:false,lastTry:Date.now(),
-    release:{version:"0.4.25",notes:["更新下载体验","改进视频处理"],sha256:"3".repeat(64)}}));
+    release:{version:"0.5.1",notes:["更新下载体验","改进视频处理"],sha256:"3".repeat(64)}}));
   await tab.locator("[data-update=true]").waitFor();
   await capture("updates");
   await tab.getByText("稍后提醒",{exact:true}).click();
   await tab.locator("[data-update=true]").waitFor({state:"detached"});
-  await tab.getByText("查看 0.4.25 更新内容").click();
+  await tab.getByText("查看 0.5.1 更新内容").click();
   await tab.getByText("恢复此版本提醒").click();
   await tab.getByText("跳过此版本").click();
   await tab.getByText("已跳过此版本").waitFor();
-  const toggle=tab.getByRole("switch");
+  const toggle=tab.getByRole("switch",{name:"自动检查更新"});
   const previous=await toggle.getAttribute("aria-checked");
   await toggle.click();
   await waitFor(async()=>(await toggle.getAttribute("aria-checked"))!==previous,"开关");
-  await tab.getByText("查看 0.4.25 更新内容").click();
+  await tab.getByText("查看 0.5.1 更新内容").click();
   await tab.getByText("恢复此版本提醒").click();
   console.log("通过 模拟新版红点、推迟、跳过、恢复和自动检查开关");
   await assert.rejects(call("download",{url:base+"throttled.mp4",title:"限流.mp4",threads:8}),/限流/);
@@ -255,7 +255,7 @@ async function capture(name) {
   await call("control",{id:slow.id,action:"pause"});
   await task(slow.id,t=>t.status==="paused");
   await waitFor(()=>tab.getByText("下载新版 ZIP").isDisabled(),"任务中禁止更新");
-  await assert.rejects(call("updates",{action:"download",version:"0.4.25"}),/完成或取消/);
+  await assert.rejects(call("updates",{action:"download",version:"0.5.1"}),/完成或取消/);
   await call("control",{id:slow.id,action:"resume"});
   await call("control",{id:slow.id,action:"cancel"});
   await task(slow.id,t=>t.status==="cancelled");
@@ -298,7 +298,8 @@ async function capture(name) {
     await tab.locator("form.probe").evaluate(e=>e.requestSubmit());
   };
   await submit("https://pan.quark.cn/s/demo");
-  await tab.getByText(/网盘分享请在即影桌面版打开/).waitFor();
+  await tab.getByRole("heading",{name:"网盘下载"}).waitFor();
+  await tab.getByRole("button",{name:"返回解析"}).click();
   await submit(base+"single.wav");
   await tab.getByText("下载 WAV 音频",{exact:true}).click();
   const getJob=async name=>waitFor(async()=>(await call("tasks")).find(t=>t.url===base+name && t.status==="completed"),"等待 "+name);

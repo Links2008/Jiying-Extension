@@ -2,6 +2,12 @@
   const initial = {
     current: chrome.runtime.getManifest().version,
     auto: true,
+    autoHotUpdate: false,
+    autoPrefetch: true,
+    toolbarUpdate: true,
+    justUpdated: null,
+    hotHost: { available: false, hostVersion: "", extensionDir: "" },
+    hotState: { stage: "", version: "", percent: 0, bytesReceived: 0, totalBytes: 0, speed: 0, error: "" },
     loaded: false,
     zipStatus: "",
     zipError: "",
@@ -91,6 +97,19 @@
     if (a === b) return true;
     if (!a || !b) return false;
     return a.loaded === b.loaded && a.current === b.current && a.auto === b.auto &&
+      !!a.autoHotUpdate === !!b.autoHotUpdate &&
+      a.toolbarUpdate === b.toolbarUpdate && a.autoPrefetch === b.autoPrefetch && a.prefetched === b.prefetched &&
+      a.prefetchFailure?.at === b.prefetchFailure?.at && a.hotHost?.prefetch === b.hotHost?.prefetch &&
+      a.hotState?.prefetching === b.hotState?.prefetching && a.hotState?.prefetchPercent === b.hotState?.prefetchPercent &&
+      a.justUpdated?.to === b.justUpdated?.to &&
+      !!a.hotHost?.available === !!b.hotHost?.available &&
+      a.hotHost?.reason === b.hotHost?.reason && a.hotHost?.pan === b.hotHost?.pan && a.hotHost?.engine === b.hotHost?.engine &&
+      a.scheduled === b.scheduled && a.hotFailure?.at === b.hotFailure?.at &&
+      a.hotState?.stage === b.hotState?.stage &&
+      a.hotState?.percent === b.hotState?.percent &&
+      a.hotState?.bytesReceived === b.hotState?.bytesReceived &&
+      a.hotState?.speed === b.hotState?.speed &&
+      a.hotState?.error === b.hotState?.error &&
       a.badge === b.badge && a.skipped === b.skipped && a.later === b.later &&
       a.lastCheck === b.lastCheck && a.lastTry === b.lastTry &&
       a.offline === b.offline && a.offlineReason === b.offlineReason &&
@@ -138,6 +157,13 @@
         await readQuiet();
         return;
       }
+      if (action === "hot-status") {
+        const seq = mutationSeqRef.current;
+        send("hot-status").then(next => {
+          if (seq === mutationSeqRef.current) applyState(next);
+        }).catch(() => {});
+        return;
+      }
       if (busy.current) return;
       busy.current = true;
       mutationSeqRef.current += 1;
@@ -155,6 +181,12 @@
             zipStatus: "",
             zipError: "",
             zipCanResume: !!result.canResume
+          }));
+        } else if (action === "hot-update") {
+          change(old => ({
+            ...old,
+            loaded: true,
+            hotState: { ...old.hotState, stage: "restarting", version: data?.version || old.release?.version || "", percent: 100, speed: 0, error: "" }
           }));
         } else {
           if (action === "cancel" || action === "pause") {
@@ -185,9 +217,16 @@
     }, []);
 
     React.useEffect(() => {
-      const watched = ["autoCheck", "lastCheck", "release", "offline", "offlineReason", "offlineCode", "skip", "reminder", "updateZip"];
+      const watched = ["toolbarUpdate", "autoPrefetch", "prefetchFailure", "scheduledHot", "hotFailure", "autoCheck", "autoHotUpdate", "justUpdated", "lastCheck", "release", "offline", "offlineReason", "offlineCode", "skip", "reminder", "updateZip"];
       const sync = (changes, area) => {
         if (area === "local" && watched.some(k => changes[k])) readQuiet();
+      };
+      const onHotMessage = (msg, sender) => {
+        if (sender?.id === chrome.runtime.id && msg?.target === "panel" && msg.action === "package-ready") readQuiet();
+        if (sender?.id === chrome.runtime.id && msg?.target === "panel" && msg.action === "hot-update-progress" && msg.data) {
+          change(old => ({ ...old, hotState: { ...old.hotState, ...msg.data } }));
+        }
+        return false;
       };
       const poll = () => {
         if (document.visibilityState === "visible") {
@@ -196,15 +235,21 @@
         }
       };
       chrome.storage.onChanged.addListener(sync);
+      chrome.runtime.onMessage?.addListener?.(onHotMessage);
       document.addEventListener("visibilitychange", poll);
       poll();
       const timer = setInterval(poll, 3600000);
       return () => {
         clearInterval(timer);
         chrome.storage.onChanged.removeListener(sync);
+        chrome.runtime.onMessage?.removeListener?.(onHotMessage);
         document.removeEventListener("visibilitychange", poll);
       };
     }, [run, readQuiet]);
+
+    React.useEffect(() => {
+      if (state.badge) run("hot-status");
+    }, [state.badge, state.release?.version, run]);
 
     // 仅在下载编号或核心状态（完成/暂停）切换时重新绑定监听器，避免轮询进度导致监听器高频抖动。
     React.useEffect(() => {
@@ -379,12 +424,36 @@
     h("path", { d: "M3 11.5v1.3a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1v-1.3" }));
   }
 
+  function QuickUpdate({ React, update, active, details }) {
+    const { state, run, pending, error } = update;
+    const stage = state.hotState?.stage;
+    const ready = state.hotHost?.available;
+    if (!state.badge || !state.release) return null;
+    const version = state.release.version;
+    const loading = !!stage || pending === "hot-update";
+    const failure = error || state.hotState?.error || state.hotFailure?.error;
+    const label = loading ? (stage === "restarting" ? "正在重启" : stage === "apply" ? "正在安装" :
+      stage === "verify" ? "正在校验" : stage === "download" && state.hotState.percent > 0 ? "更新 " + state.hotState.percent + "%" : "正在更新")
+      : !ready ? "发现新版" : failure ? "更新详情" : state.scheduled ? "等待空闲" : active ? "空闲后更新" : "立即更新";
+    return React.createElement("button", {
+      type: "button", className: "jy-quick-update", disabled: !!pending || loading,
+      title: failure || ("即影 " + version + (state.prefetched ? " · 已预下载并校验" : ready ? " · 自动校验并重载" : " · 查看更新方式")),
+      onClick: () => {
+        if (!ready || failure || state.scheduled) return details();
+        run(active ? "schedule-hot" : "hot-update", { version });
+      }
+    }, React.createElement("span", { "aria-hidden": true }), label);
+  }
+
   function Section({ React, update, active }) {
     const h = React.createElement;
     const { state, pending, error, run, saved, speedBps = 0, markZipMissing } = update;
-    const { current, release, skipped, later, lastCheck, lastTry, offline, offlineReason, zipStatus, zipError, zipCanResume, loaded } = state;
+    const { current, release, skipped, later, lastCheck, lastTry, offline, offlineReason, zipStatus, zipError, zipCanResume, loaded, hotHost, hotState, autoHotUpdate, justUpdated } = state;
     const version = release?.version;
     const held = skipped || later;
+    const hotReady = !!hotHost?.available;
+    const hotStage = hotState?.stage || "";
+    const hotRunning = !!hotStage || pending === "hot-update";
     const [expanded, expand] = React.useState(false);
     const open = !held || expanded;
     const [verifyState, setVerifyState] = React.useState({ status: "", message: "", fileName: "" });
@@ -393,6 +462,10 @@
     const dragDepthRef = React.useRef(0);
     const verifySeqRef = React.useRef(0);
     const copyTimerRef = React.useRef(null);
+
+    React.useEffect(() => {
+      run("hot-status");
+    }, []);
 
     React.useEffect(() => {
       verifySeqRef.current += 1;
@@ -509,7 +582,7 @@
     const isLatest = loaded && !error && pending !== "check" && !offline && !release && !!lastCheck &&
       (!state.stableVersion || state.stableVersion === current);
 
-    const statusTone = error
+    const statusTone = error || hotState?.error || state.hotFailure?.error
       ? "is-error"
       : pending === "check"
         ? ""
@@ -521,7 +594,7 @@
               ? "is-latest"
               : "";
 
-    const statusText = error || (pending === "check"
+    const statusText = error || hotState?.error || state.hotFailure?.error || (pending === "check"
       ? "正在连接 GitHub…"
       : offline
         ? ("检查失败：" + (offlineReason || "暂时无法连接 GitHub"))
@@ -547,20 +620,40 @@
           ? "已取消下载，可重新下载或在 GitHub 手动下载。"
           : "";
 
+    const hotStageLabel = hotStage === "restarting"
+      ? "更新完成，插件正在自动重启…"
+      : hotStage === "apply"
+        ? "正在替换插件文件…"
+        : hotStage === "verify"
+          ? "正在校验 SHA-256…"
+          : "正在下载更新…";
+    const hotPercent = hotState && Number.isFinite(hotState.percent) && hotState.percent >= 0
+      ? Math.min(100, Math.round(hotState.percent))
+      : null;
+    const hotBytesText = hotState && hotState.totalBytes > 0
+      ? formatBytes(hotState.bytesReceived || 0) + " / " + formatBytes(hotState.totalBytes)
+      : hotState?.bytesReceived > 0 ? "已下载 " + formatBytes(hotState.bytesReceived) : "";
+    const hotSpeedText = formatSpeed(hotState?.speed || 0);
+
     return h("section", { className: "single-setting-section jy-updates", "aria-label": "关于即影" },
       h("h3", null, "关于即影"),
+      justUpdated && h("div", { className: "jy-updated-banner", role: "status" },
+        h("div", { className: "jy-updated-copy" },
+          StatusIcon(h, "check"),
+          h("span", null, "已自动热更新至 " + justUpdated.to + (justUpdated.from ? "（原 " + justUpdated.from + "）" : ""))),
+        button("知道了", () => run("dismiss-updated"), "link")),
       h("div", { className: "jy-line jy-head-row" },
         h("div", { className: "jy-head-meta" },
           h("strong", null, "当前版本 ", chrome.runtime.getManifest().version_name || current),
           h("div", { className: "jy-status " + statusTone, "aria-live": "polite" },
             isLatest && StatusIcon(h, "check"),
             h("span", null, statusText))),
-        button(pending === "check" ? "检查中…" : "检查更新", check, "outline jy-check-btn", !!pending)),
+        button(pending === "check" ? "检查中…" : "检查更新", check, "outline jy-check-btn", !!pending || hotRunning)),
       offline && pending !== "check" && h("div", { className: "jy-offline-bar", role: "status" },
         h("div", { className: "jy-offline-copy" },
           h("strong", null, offlineReason || "无法连接 GitHub"),
           h("span", null, lastCheck ? "上次成功检查 " + formatCheckTime(lastCheck) : "尚未成功获取更新记录")),
-        button("一键重试", check, "outline jy-retry-btn", !!pending)),
+        button("一键重试", check, "outline jy-retry-btn", !!pending || hotRunning)),
       h("div", { className: "jy-line jy-auto" },
         h("div", null,
           "自动检查更新",
@@ -570,9 +663,41 @@
           role: "switch",
           "aria-checked": state.auto,
           "aria-label": "自动检查更新",
-          disabled: busy,
+          disabled: busy || hotRunning,
           className: "jy-switch",
           onClick: () => run("auto", { enabled: !state.auto })
+        }, h("span"))),
+      !hotReady && loaded && h("div", { className: "jy-host-hint" },
+        h("strong", null, "启用一键更新"),
+        h("p", null, hotHost?.reason || "Windows 用户可双击安装包内的「启用一键热更新.cmd」，以后直接在侧栏更新。"),
+        button("重新检测助手", () => run("hot-status"), "link", busy)),
+      hotReady && h("div", { className: "jy-line jy-auto" },
+        h("div", null, "工具栏单击更新",
+          h("div", { className: "jy-status" }, state.toolbarUpdate ? "图标显示“更新”时单击安装，右键可打开侧栏" : "单击工具栏图标始终打开侧栏")),
+        h("button", { type: "button", role: "switch", "aria-checked": state.toolbarUpdate,
+          "aria-label": "工具栏单击更新", disabled: busy || hotRunning, className: "jy-switch",
+          onClick: () => run("toolbar", { enabled: !state.toolbarUpdate }) }, h("span"))),
+      hotReady && hotHost.prefetch && h("div", { className: "jy-line jy-auto" },
+        h("div", null, "自动下载更新包",
+          h("div", { className: "jy-status" }, state.prefetched ? version + " 已预下载并校验" :
+            hotState?.prefetching ? "正在预下载" + (hotState.prefetchPercent > 0 ? " · " + hotState.prefetchPercent + "%" : "…") :
+            !state.auto ? "开启自动检查后生效" : state.prefetchFailure ? "预下载失败，仍可点立即更新" :
+            state.autoPrefetch ? "发现新版时提前下载，安装前再次校验" : "点击更新时再下载")),
+        h("button", { type: "button", role: "switch", "aria-checked": state.autoPrefetch,
+          "aria-label": "自动下载更新包", disabled: busy || hotRunning, className: "jy-switch",
+          onClick: () => run("auto-prefetch", { enabled: !state.autoPrefetch }) }, h("span"))),
+      hotReady && h("div", { className: "jy-line jy-auto" },
+        h("div", null,
+          "空闲时自动热更新",
+          h("div", { className: "jy-status" }, state.auto ? "传输、导出和编辑结束后自动安装并重载" : "开启自动检查后生效")),
+        h("button", {
+          type: "button",
+          role: "switch",
+          "aria-checked": !!autoHotUpdate,
+          "aria-label": "空闲时自动热更新",
+          disabled: busy || hotRunning,
+          className: "jy-switch",
+          onClick: () => run("auto-hot", { enabled: !autoHotUpdate })
         }, h("span"))),
       release && !open && button("查看 " + version + " 更新内容", () => expand(true), "link"),
       release && open && h("div", { className: "jy-release" },
@@ -585,16 +710,37 @@
           }, "发布说明 ↗")),
         offline && h("p", { className: "jy-status" }, "当前离线，以下为上次检查记录。"),
         h("ul", null, ...release.notes.map((note, index) => h("li", { key: index }, note))),
-        !!active && h("p", { className: "jy-warn", role: "status" }, "有 " + active + " 个任务未结束，请完成或取消后再更新。"),
-        !downloaded && !zipStatus && button("下载新版 ZIP", () => run("download", { version }), "primary", !!active),
-        !downloaded && !!zipStatus && h("div", { className: "jy-update-recovery", role: "status" },
+        !!active && h("p", { className: "jy-warn", role: "status" }, "有 " + active + " 个任务未结束。" +
+          (hotReady ? "更新会等到队列空闲。" : "请完成或取消后再更新。")) ,
+        hotReady && hotRunning && h("div", { className: "jy-update-progress jy-hot-progress", role: "status" },
+          h("div", { className: "jy-progress-head" },
+            h("span", null, hotStageLabel),
+            hotPercent != null && h("span", { className: "jy-progress-pct" }, hotPercent + "%")),
+          h("div", {
+            className: "jy-update-bar" + (hotPercent == null ? " is-indeterminate" : ""),
+            role: "progressbar",
+            "aria-label": "热更新进度",
+            "aria-valuemin": 0,
+            "aria-valuemax": 100,
+            "aria-valuenow": hotPercent != null ? hotPercent : undefined
+          }, h("span", hotPercent != null ? { style: { width: hotPercent + "%" } } : null)),
+          (hotSpeedText || hotBytesText) && h("div", { className: "jy-progress-meta" },
+            h("span", { className: "jy-progress-speed" }, hotSpeedText || (hotStage === "restarting" ? "即将重新启动" : "请稍候…")),
+            hotBytesText && h("span", { className: "jy-progress-bytes" }, hotBytesText))),
+        hotReady && !hotRunning && h("div", { className: "jy-update-actions" },
+          state.scheduled
+            ? button("取消本次预约", () => run("unschedule-hot", { version }), "outline")
+            : button(active ? "空闲后更新" : "立即更新", () => run(active ? "schedule-hot" : "hot-update", { version }), "primary"),
+          h("p", { className: "jy-update-steps" }, state.scheduled ? "已预约安装。暂停中的任务也需先完成或取消。" : "自动下载、校验并重载，保留设置和下载记录。")),
+        !hotReady && !downloaded && !zipStatus && button("下载新版 ZIP", () => run("download", { version }), "primary", !!active),
+        !hotReady && !downloaded && !!zipStatus && h("div", { className: "jy-update-recovery", role: "status" },
           h("p", { className: "jy-recovery-note " + (zipStatus === "cancelled" ? "is-muted" : "is-warn") }, recoveryText),
           h("div", { className: "jy-update-actions" },
             button(zipStatus === "interrupted" ? "重试下载" : "重新下载", () => run("download", { version }), "primary", !!active),
             h("div", { className: "jy-line jy-recovery-foot" },
               h("span", { className: "jy-status" }, zipStatus === "interrupted" && zipCanResume ? "支持断点续传" : "也可直接从 GitHub 获取"),
               h("a", { href: downloadUrl, target: "_blank", rel: "noreferrer" }, "GitHub 手动下载 ↗")))),
-        downloaded && saved.done && h("div", { className: "jy-update-done" },
+        !hotReady && downloaded && saved.done && h("div", { className: "jy-update-done" },
           h("p", { className: "jy-done-note", role: "status" },
             StatusIcon(h, "check"),
             h("span", null, "本机已有此版本的更新包" + (saved.totalBytes > 0 ? "（" + formatBytes(saved.totalBytes) + "）" : "") + "，可直接使用。")),
@@ -606,7 +752,7 @@
               else run("read");
             }, "primary"),
             button("打开扩展管理页", openExtensions, "outline"))),
-        downloaded && saved.paused && !saved.done && h("div", { className: "jy-update-progress is-paused", role: "status" },
+        !hotReady && downloaded && saved.paused && !saved.done && h("div", { className: "jy-update-progress is-paused", role: "status" },
           h("div", { className: "jy-progress-head" },
             h("span", null, "更新包下载已暂停"),
             percent != null && h("span", { className: "jy-progress-pct" }, percent + "%")),
@@ -626,7 +772,7 @@
             h("div", { className: "jy-line jy-progress-ops" },
               button("取消下载", () => run("cancel", { version }), "link"),
               h("a", { href: downloadUrl, target: "_blank", rel: "noreferrer" }, "GitHub 手动下载 ↗")))),
-        downloaded && !saved.done && !saved.paused && h("div", { className: "jy-update-progress", role: "status" },
+        !hotReady && downloaded && !saved.done && !saved.paused && h("div", { className: "jy-update-progress", role: "status" },
           h("div", { className: "jy-progress-head" },
             h("span", null, "正在下载更新包…"),
             percent != null && h("span", { className: "jy-progress-pct" }, percent + "%")),
@@ -646,7 +792,7 @@
               button("暂停下载", () => run("pause", { version }), "link"),
               button("取消下载", () => run("cancel", { version }), "link")),
             h("a", { href: downloadUrl, target: "_blank", rel: "noreferrer" }, "GitHub 手动下载 ↗"))),
-        h("p", { className: "jy-update-steps" }, "1. 解压覆盖原“即影插件”目录（请勿先卸载） · 2. 在扩展管理页点“重新加载”。"),
+        !hotReady && h("p", { className: "jy-update-steps" }, "1. 解压覆盖原“即影插件”目录（请勿先卸载） · 2. 在扩展管理页点“重新加载”。双击安装包内「启用一键热更新.cmd」后，后续版本可直接点一下自动重启更新。"),
         h("details", { className: "jy-verify" },
           h("summary", null, "校验安装包"),
           h("div", { className: "jy-sha-row" },
@@ -707,7 +853,7 @@
 
   globalThis.JiyingUpdates = {
     useUpdates,
-    Section,
+    Section, QuickUpdate,
     formatBytes,
     formatSpeed,
     formatDownloadInterrupt

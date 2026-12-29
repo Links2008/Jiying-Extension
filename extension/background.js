@@ -1,4 +1,7 @@
-import { updateCommand, syncUpdateBadge } from "./updates.mjs";
+import {linkEngine} from "./engine-queue.mjs";
+import {bridgeStatus, desktopCommand, desktopBusy} from "./desktop-bridge.mjs";
+import {createBatchQueue, inQueue, pendingBatch, batchFields, chooseRefreshed, cleanFolder} from "./batch-queue.mjs";
+import { updateCommand, syncUpdateBadge, installingUpdate, maybeAutoHotUpdate } from "./updates.mjs";
 import {existingTask,forgetFile,localFile,reserveTask,withFiles} from "./download-files.mjs";
 import {connectionLimit as te,minParallelBytes} from "./transfer.mjs";
 import {biliCid,biliSources,pairSources,sameBiliTrack} from "./bili-tracks.mjs";
@@ -122,7 +125,8 @@ async function L(r, e, t) {
 }
 var k = (r) => L("tasks", "readonly", (e) => e.get(r)),
   P = async () =>
-    ((await L("tasks", "readonly", (r) => r.getAll())) || []).sort((r, e) => e.createdAt - r.createdAt),
+    ((await L("tasks", "readonly", (r) => r.getAll())) || []).sort((r, e) =>
+      e.createdAt - r.createdAt || String(r.batchId||r.id).localeCompare(String(e.batchId||e.id)) || (r.batchIndex||0)-(e.batchIndex||0)),
   oe = (r) => L("tasks", "readwrite", (e) => e.put(r));
 var Ye = (r) => L("assets", "readwrite", (e) => e.delete(r));
 async function v(r, e) {
@@ -137,7 +141,13 @@ async function v(r, e) {
         ((n = { ...l.result, ...(typeof e == "function" ? e(l.result) : e), updatedAt: Date.now() }),
         s.put(n));
     }),
-      (i.oncomplete = () => o(n)),
+      (i.oncomplete = () => {
+        if (n && n.status !== l.result?.status && !inQueue(n)) {
+          kickQueue();
+          if (n.status === "completed") notifyFinished(n).catch(() => {});
+        }
+        o(n);
+      }),
       (i.onabort = i.onerror = () => a(i.error || Error("任务状态保存失败。"))));
   });
 }
@@ -821,6 +831,13 @@ function Ee() {
     audio: (r.dash.audio || []).slice(0, 20).map(e),
   };
 }
+function selectAudio(item, rate) {
+  if (!rate) return item;
+  const track = item.source === "bilibili" && item.pair && item.audioTracks?.find(x=>x.rate===rate);
+  if (!track) throw Error("原音轨已不可用，请重新解析后选取音质。");
+  return {...item, audioRate:rate, audioSize:track.size,
+    pair:{...item.pair, audio:track.url, mirrors:{...item.pair.mirrors, audio:track.backups}}};
+}
 function K(r) {
   if (!r) return [];
   const ranked=track=>{
@@ -838,10 +855,12 @@ function K(r) {
         return !1;
       }
     },
-    t = (r.audio || [])
+    tracks = (r.audio || [])
       .map(ranked)
       .filter((a) => e(a.url) && /^mp4a/.test(a.codecs || ""))
-      .sort((a, i) => (i.bandwidth || 0) - (a.bandwidth || 0))[0];
+      .sort((a, i) => (i.bandwidth || 0) - (a.bandwidth || 0))
+      .filter((a,index,all)=>index === all.findIndex(b=>b.bandwidth===a.bandwidth)),
+    t = tracks[0];
   if (!t) return [];
   let o = new Set();
   return (r.video || [])
@@ -873,6 +892,8 @@ function K(r) {
       bitrate: a.bandwidth || 0,
       size: 0,
       estimatedSize: Math.ceil((((a.bandwidth || 0) + (t.bandwidth || 0)) * (r.duration || 0)) / 8),
+      audioTracks: tracks.map(track=>({url:track.url, backups:track.backups, rate:track.bandwidth || 0,
+        size:Math.ceil(((track.bandwidth || 0) * (r.duration || 0)) / 8)})),
       audioSize: Math.ceil(((t.bandwidth || 0) * (r.duration || 0)) / 8),
       duration: Number(r.duration) || 0,
       downloadable: !0,
@@ -2070,9 +2091,11 @@ function $(r) {
   let e = new URL(D(r));
   if (!le.test(e.pathname))
     throw Error("这不是可识别的媒体直链，请读取当前网页中的视频。");
+  let title=e.pathname.split("/").pop() || "视频";
+  try { title=decodeURIComponent(title); } catch {}
   return {
     url: e.href,
-    title: C(decodeURIComponent(e.pathname.split("/").pop() || "视频")),
+    title: C(title),
     kind: de.test(e.pathname) ? "audio" : "video",
     quality: "原始资源",
   };
@@ -2168,19 +2191,24 @@ async function mt(r) {
     "此页面暂无可直接读取的媒体。请打开视频后从工具栏读取当前页；分段流和需要专门解析的站点暂不支持。",
   );
 }
-const activeStates = new Set(["queued", "running", "downloading", "paused"]);
-const isActive = task => ["download", "mux"].includes(task.kind) && activeStates.has(task.status);
+const isActive = inQueue;
 
 // 浏览器重启或扩展重新加载会清空会话。后台工作线程休眠重启时则保留会话。
 async function recoverQueue() {
-  if ((await chrome.storage.session.get("queueReady")).queueReady) return;
+  const awake = (await chrome.storage.session.get("queueReady")).queueReady;
   const tasks = await P();
   for (const task of tasks) {
+    if (pendingBatch(task)) {
+      if (task.status === "running") await v(task.id, { status: "queued", phase: "", error: "" });
+      continue;
+    }
+    if (awake || task.kind==="engine") continue;
     if (!isActive(task) || Number.isInteger(task.downloadId)) continue;
     await v(task.id, current => isActive(current) && !Number.isInteger(current.downloadId)
       ? { status: "interrupted", error: "插件已重新加载，请重试。若链接已失效，请重新解析。", note: "", speedBytesPerSecond: 0 }
       : {});
   }
+  if (tasks.some(t=>t.kind==="engine" && inQueue(t))) await engineQueue.restore();
   await chrome.storage.session.set({ queueReady: true });
 }
 let startup;
@@ -2189,6 +2217,7 @@ function ready() {
     .then(() => {
       // Service Worker 休眠唤醒后同步工具栏更新角标（含已过期的 24 小时稍后提醒恢复）。
       syncUpdateBadge().catch(() => {});
+      queueMicrotask(kickQueue);
     })
     .catch(error => { startup = null; throw error; });
 }
@@ -2255,7 +2284,7 @@ async function syncDownloads() {
 async function $e(r) {
   let e = await chrome.downloads.download({
     url: r.url,
-    filename: "即影/" + O(r.title, r.url),
+    filename: destination(r, O(r.title, r.url)),
     conflictAction: "uniquify",
     saveAs: !!r.saveAs,
   });
@@ -2267,13 +2296,13 @@ async function $e(r) {
     )
   )?.status === "cancelled" && (await chrome.downloads.cancel(e).catch(() => {}));
 }
-async function qe(r) {
+async function qe(r, job) {
   let e = D(r.url);
   const isAudio = de.test(new URL(e).pathname);
   if (!isAudio && ["音频", "audio"].includes(r.kind))
     throw Error("音频地址缺少可识别的文件后缀。");
   r.captured || $(e);
-  let t = crypto.randomUUID(),
+  let t = job?.id || crypto.randomUUID(),
     o = te(r.threads),
     a = {
       id: t,
@@ -2284,13 +2313,14 @@ async function qe(r) {
       url: e,
       width: Number(r.width) || 0,
       height: Number(r.height) || 0,
-      format: String(r.format || ""),
+      format: String(r.format || job?.format || (/\.([a-z0-9]{2,5})$/i.exec(new URL(e).pathname)?.[1]||"").toUpperCase()),
       poster: r.poster || "",
       status: "queued",
       createdAt: Date.now(),
       progress: null,
       expectedBytes: r.expectedBytes || 0,
-      saveAs: !!r.saveAs,
+      saveAs: !!r.saveAs, folder: cleanFolder(r.folder),
+      ...batchFields(job),
     },
     i = r.expectedBytes || r.size,
     s = null;
@@ -2300,7 +2330,7 @@ async function qe(r) {
     a.kind="mux";
     a.title=globalThis.JiyingClip.name(a.title,clip);
     a.parameters={id:t,kind:"mux",merged:e,threads:o,title:a.title,source:"direct",clip};
-    const existing=await reserveTask(a,r.allowDuplicateOf,P,oe);
+    const existing=await reserveTask(a,r.allowDuplicateOf,P,job ? putClaimed : oe);
     if(existing)return existing;
     try {
       await x("enqueue",a.parameters);
@@ -2318,7 +2348,7 @@ async function qe(r) {
       task.expectedBytes=task.totalBytes=s.size;
       task.parameters={id:t,kind:"ranged-download",url:e,range:s,threads:o,title:O(task.title,e)};
     }
-    await oe(task);
+    await (job ? putClaimed : oe)(task);
   });
   if(existing)return existing;
   try {
@@ -2337,7 +2367,7 @@ async function refreshedBili(task) {
   const select=(items,pageUrl)=>{
     const item=items?.find(row=>sameBiliTrack(task,row));
     if(!item)return null;
-    return {...old,pair:item.pair,cid:item.cid||old.cid,pageUrl,
+    return {...old,pair:selectAudio(item,old.audioRate).pair,cid:item.cid||old.cid,pageUrl,
       width:item.width,height:item.height,duration:item.duration||old.duration};
   };
   if(same){
@@ -2385,7 +2415,8 @@ async function checkBili(task) {
           }
           const size=Number(res.headers.get("content-range")?.split("/")[1]||res.headers.get("content-length"));
           if(!(size>0)){reason="未提供长度";continue;}
-          return {ok:true,text:label+(index?"备用":"")+" HTTP "+res.status+"（"+(size/1048576).toFixed(1)+" MB）"};
+          const sizeText=size<1048576?Math.max(1,Math.round(size/1024))+" KB":(size/1048576).toFixed(1)+" MB";
+          return {ok:true,text:label+(index?"备用":"")+" HTTP "+res.status+"（"+sizeText+"）"};
         }catch{reason="连接超时或不可达";}
       }
       return {ok:false,text:label+" "+reason};
@@ -2445,6 +2476,8 @@ function ft(action, id) {
 }
 async function controlTask(r, e) {
   let t = await k(e);
+  if (t && pendingBatch(t)) return batches.control(r, t);
+  if (t?.kind==="engine") return engineQueue.control(r,t);
   if (!t || !["download", "mux"].includes(t.kind)) throw Error("下载任务已不存在。");
   if (r==="check-bili")return checkBili(t);
   if (r === "retry" || r==="redownload") {
@@ -2507,12 +2540,57 @@ async function controlTask(r, e) {
   }
   throw Error("请重新解析视频并下载。");
 }
-async function wt(r, e, t) {
+async function wt(r, e, t, job, resolved) {
   await ready();
-  if (r === "updates" && t.url === chrome.runtime.getURL("sidepanel.html"))
-    return updateCommand(e.action, e, async () => (await Oe()).filter(isActive).length);
+  if (r==="toolbar-upgrade") {
+    // 只接受真实的工具栏弹窗。普通标签页导航到同一 HTML 不会触发安装。
+    // Chromium 工具栏弹窗的 MessageSender 可能没有 documentId，也没有关联标签页。
+    if (t.tab || t.url!==chrome.runtime.getURL("quick-update.html") ||
+        !(await chrome.runtime.getContexts({contextTypes:["POPUP"]})).some(context=>
+          context.documentUrl===t.url && (!t.documentId || t.documentId===context.documentId)))
+      throw Error("请从即影工具栏图标更新。");
+    const state=await updateCommand("hot-status",{},activeCount);
+    if(!state.badge || !state.release || !state.toolbarUpdate || state.scheduled) return {skipped:true};
+    if(!state.hotHost?.available)throw Error(state.hotHost?.reason || "请重新启用本机助手。");
+    const version=state.release.version;
+    if(await activeCount()){
+      await updateCommand("schedule-hot",{version},activeCount);
+      return {scheduled:true,version};
+    }
+    return updateCommand("hot-update",{version},activeCount);
+  }
+  if (r==="studio-done" && t.url===chrome.runtime.getURL("studio.html")) {
+    if(!Number.isInteger(e.id)) throw Error("未找到导出的文件。");
+    const [file]=await chrome.downloads.search({id:e.id});
+    if(!file || file.state!=="complete" || file.byExtensionId!==chrome.runtime.id ||
+       !file.url?.startsWith("blob:"+chrome.runtime.getURL("")) || !(file.fileSize>0 || file.bytesReceived>0))
+      throw Error("无法确认导出文件。");
+    const task={id:crypto.randomUUID(),kind:"download",status:"completed",createdAt:Date.now(),
+      title:file.filename.split(/[\\/]/).pop(),mediaType:e.audio?"audio":"video",
+      format:e.audio?"M4A":"MP4",width:e.audio?0:e.width,height:e.audio?0:e.height,
+      localTool:String(e.label||"导出").slice(0,12),clip:e.clip,progress:1,downloadId:e.id,
+      bytesReceived:file.bytesReceived,totalBytes:file.fileSize};
+    await oe(task);ze();
+    return {id:task.id};
+  }
+  if (t.url === chrome.runtime.getURL("sidepanel.html")) {
+    if (r === "updates") return updateCommand(e.action, e, activeCount);
+    if (r === "components") return bridgeStatus(e.force === true);
+    if (r === "pan" || r === "engine") return desktopCommand(r,e,kickQueue);
+  }
+  if (installingUpdate() && ["batch-start", "download", "sniff-download", "control", "bulk-control"].includes(r))
+    throw Error("正在安装新版，请稍后再试。");
   if (["sniff-start", "sniff-stop", "sniff-status"].includes(r)) return V(r,e);
   switch (r) {
+    case "batch-start":
+      if (e.engine) {
+        const support=await bridgeStatus();
+        if (!support.available || !support.engine) throw Error(support.reason || "请先安装桌面版。");
+      }
+      await ensureAlarm("jy-queue",1);
+      return batches.start(e).finally(kickQueue);
+    case "bulk-control":
+      return bulkControl(e);
     case "resolve-playlist":
       return resolvePlaylist(D(Te(e.url)));
     case "resolve-source":
@@ -2536,7 +2614,8 @@ async function wt(r, e, t) {
           : ue(o) || new URL(o).hostname === "b23.tv"
             ? (s = await Re(o))
             : (s = await Me(o));
-      return (await chrome.storage.session.set({ resolvedSource: s }), s);
+      if (!job) await chrome.storage.session.set({ resolvedSource: s });
+      return s;
     }
     case "resolve-x": {
       let o = U(e.url);
@@ -2546,7 +2625,7 @@ async function wt(r, e, t) {
       return result;
     }
     case "sniff-download": {
-      let o = (await chrome.storage.session.get("resolvedSource")).resolvedSource,
+      let o = resolved || (await chrome.storage.session.get("resolvedSource")).resolvedSource,
         a = o?.items.some((h) => h.url === e.url) ? o : await V("sniff-status"),
         i = a.items.find(
           (h) =>
@@ -2557,6 +2636,7 @@ async function wt(r, e, t) {
               (h.source === "hls" && h.downloadable && h.hls)),
         );
       if (!i) throw Error("该资源已不在当前页面中，请重新嗅探。");
+      i = selectAudio(i,e.audioRate);
       const audioOnly = e.audioOnly === true;
       const clip=globalThis.JiyingClip.validate(e.clip,Number(i.duration));
       if (clip && audioOnly) throw Error("仅视频任务支持片段截取。");
@@ -2576,11 +2656,11 @@ async function wt(r, e, t) {
           width: i.width,
           height: i.height,
           format: i.format,
-          poster: i.poster,
-        });
+          poster: i.poster, folder: e.folder,
+        }, job);
       ["youtube", "hls"].includes(i.source) ||
         ce(i.pair || { video: i.url, audio: i.url }, chrome.runtime.id, i.source);
-      let s = crypto.randomUUID(),
+      let s = job?.id || crypto.randomUUID(),
         n = {
           id: s,
           kind: "mux",
@@ -2588,7 +2668,7 @@ async function wt(r, e, t) {
           source: i.source,
           clip,
           pair: i.pair,
-          audioOnly,
+          audioOnly, audioRate:i.audioRate || 0,
           duration: Number(i.duration) || 0,
           threads: te(e.threads),
         };
@@ -2640,8 +2720,9 @@ async function wt(r, e, t) {
         createdAt: Date.now(),
         progress: null,
         saveAs: !!e.saveAs,
+        folder: cleanFolder(e.folder), ...batchFields(job),
         parameters: n,
-      },e.allowDuplicateOf,P,oe);
+      },e.allowDuplicateOf,P,job ? putClaimed : oe);
       if(existing)return existing;
       try {
         await x("enqueue", { ...n, sabr: l });
@@ -2697,13 +2778,13 @@ async function wt(r, e, t) {
       return o;
     }
     case "download":
-      return qe(e);
+      return qe(e, job);
     case "tasks": {
-      const items=(await Oe()).filter((o) => ["download", "mux"].includes(o.kind));
+      const items=(await Oe()).filter((o) => pendingBatch(o) || ["download", "mux", "engine"].includes(o.kind));
       return e.files?withFiles(items,!!e.refresh):items;
     }
     case "control":
-      return ft(e.action, e.id);
+      try { return await ft(e.action, e.id); } finally { kickQueue(); }
     case "event": {
       if (!t.url.endsWith("/offscreen.html")) throw Error("事件来源无效。");
       let o = await k(e.id);
@@ -2718,7 +2799,7 @@ async function wt(r, e, t) {
       if (!o || o.status === "cancelled") throw Error("任务已取消。");
       let a = await chrome.downloads.download({
           url: e.url,
-          filename: "即影/" + C(e.name),
+          filename: destination(o, C(e.name)),
           conflictAction: "uniquify",
           saveAs: !!o.saveAs,
         }),
@@ -2745,10 +2826,165 @@ async function wt(r, e, t) {
       throw Error("不支持的插件操作。");
   }
 }
+function destination(task, filename) {
+  const folder = cleanFolder(task.folder);
+  return folder + "/" + (task.namePrefix || "") + filename;
+}
+
+// 只有仍在解析的任务才能变成实际下载。暂停、取消和移除都能拦截迟到的解析结果。
+async function putClaimed(task) {
+  const db = await be();
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction("tasks", "readwrite");
+    const store = transaction.objectStore("tasks");
+    const req = store.get(task.id);
+    req.onsuccess = () => {
+      if (!req.result || !pendingBatch(req.result) || req.result.status !== "running")
+        return transaction.abort();
+      store.put(task);
+    };
+    transaction.oncomplete = resolve;
+    transaction.onabort = () => reject(transaction.error || Error("任务已暂停或取消。"));
+  });
+}
+
+async function launchJob(job) {
+  const { originUrl: url, intent } = job;
+  if (intent.route) return engineQueue.launch(job);
+  if (intent.retry) {
+    const previous = {...job, kind:intent.retry.kind, status:intent.retry.status, downloadId:intent.retry.downloadId};
+    delete previous.intent;
+    await putClaimed(previous);
+    try { await ft("retry",previous.id); }
+    catch (err) {
+      await v(previous.id,t=>inQueue(t) || t.status==="cancelled" ? {} : {status:"failed",error:err.message});
+      throw err;
+    }
+    return {id:previous.id};
+  }
+  const options = { threads: intent.threads, saveAs: intent.saveAs, clip: intent.clip };
+  if (intent.direct) return qe({ ...$(url), title: job.title, ...options }, job);
+  const sender = { url: chrome.runtime.getURL("sidepanel.html") };
+  let item = intent.preferred;
+  let source;
+  if (!item || item.refresh || Date.now() - job.createdAt > 180000) {
+    source = await wt("resolve-source", { url }, sender, job);
+    item = chooseRefreshed(source.items, intent);
+  }
+  if (item.pair || item.source === "youtube" || item.requiresMux || item.hls || intent.audioOnly)
+    return wt("sniff-download", { ...options, url: item.url, audioOnly: intent.audioOnly, audioRate:intent.audioRate }, sender, job, source);
+  return qe({ ...item, ...options, title: item.name || job.title, poster: job.poster, captured: true }, job);
+}
+
+const engineQueue = linkEngine({read:P,get:k,patch:v,remove:ye,put:putClaimed,changed:ze,wake:kickQueue});
+const batches = createBatchQueue({
+  read: P, get: k, patch: v, changed: ze, remove: ye, launch: launchJob, blocked: installingUpdate,
+  getLimit: async () => (await chrome.storage.local.get("batchConcurrency")).batchConcurrency,
+  append: jobs => L("tasks", "readwrite", store => { for (const job of jobs) store.add(job); })
+});
+
+let queueTimer;
+function kickQueue() {
+  if (queueTimer) return;
+  queueTimer = setTimeout(() => {
+    queueTimer = undefined;
+    ready().then(async () => {
+      await batches.wake();
+      const pending=(await P()).some(t=>pendingBatch(t) && ["running","queued"].includes(t.status));
+      if(pending)await ensureAlarm("jy-queue",1);
+      else if(!submissions)await chrome.alarms.clear("jy-queue");
+      const { scheduledHot, autoHotUpdate } = await chrome.storage.local.get(["scheduledHot", "autoHotUpdate"]);
+      if (scheduledHot || autoHotUpdate) await maybeAutoHotUpdate(await syncUpdateBadge(), activeCount);
+    }).catch(() => {});
+  }, 120);
+}
+const studioPorts=new Set();
+chrome.runtime.onConnect.addListener(port=>{
+  if(!["studio-export","studio-draft"].includes(port.name) || port.sender?.id!==chrome.runtime.id || port.sender.url!==chrome.runtime.getURL("studio.html"))return;
+  if(installingUpdate()){
+    port.postMessage({ok:false,error:"正在更新，请稍后再导出。"});return;
+  }
+  studioPorts.add(port);
+  port.onDisconnect.addListener(()=>{void chrome.runtime.lastError;studioPorts.delete(port);kickQueue();});
+  port.postMessage({ok:true});
+});
+async function activeCount() {
+  const tasks = await Oe();
+  return submissions + studioPorts.size + desktopBusy() + tasks.filter(inQueue).length;
+}
+async function notifyFinished(task) {
+  const { completionNotifications } = await chrome.storage.local.get("completionNotifications");
+  if (!completionNotifications || !chrome.notifications?.create) return;
+  let title = "下载完成", message = task.title;
+  if (task.batchId) {
+    const group = (await P()).filter(t => t.batchId === task.batchId);
+    if (group.some(inQueue)) return;
+    const completed = group.filter(t => t.status === "completed").length;
+    title = "批量下载已结束";
+    message = "共 " + group.length + " 项，已完成 " + completed + " 项";
+  }
+  await chrome.notifications.create("jy:" + (task.batchId || task.id), {
+    type: "basic", iconUrl: chrome.runtime.getURL("assets/logo.png"), title, message, silent: true
+  });
+}
+async function bulkControl({ action, ids }) {
+  if (!Array.isArray(ids) || !ids.length || ids.length > 500 ||
+      !["pause", "resume", "retry", "cancel", "delete"].includes(action))
+    throw Error("请选择 1 至 500 项再操作。");
+  const unique = new Set(ids);
+  const tasks = (await P()).filter(t => unique.has(t.id) && (pendingBatch(t) || ["download","mux","engine"].includes(t.kind)));
+  let success = 0, firstError = "";
+  await batches.hold(async () => {
+    // 先处理尚未分配名额的项，避免“暂停全部”触发新的后台传输。
+    tasks.sort((a,b) => Number(pendingBatch(b)) - Number(pendingBatch(a)));
+    for (const task of tasks) {
+      try {
+        if (action==="retry" && ["download","mux"].includes(task.kind) && ["failed","cancelled","interrupted"].includes(task.status)) {
+          const next=await v(task.id,current=>current.kind===task.kind && current.status===task.status
+            ? {kind:"batch",status:"queued",error:"",phase:"",downloadId:null,progress:null,
+              intent:{retry:{kind:task.kind,status:task.status,downloadId:task.downloadId}}} : {});
+          if (!next || !pendingBatch(next)) throw Error("状态已变化，请重试。");
+        } else await ft(action, task.id);
+        success++;
+      }
+      catch (err) { firstError ||= err.message; }
+    }
+  });
+  ze();
+  return { success, failed: unique.size - success, error: firstError };
+}
+
+// 定时器只做休眠唤醒兜底。正常情况下由任务完成、失败或用户控制事件立即补位。
+async function ensureAlarm(name, periodInMinutes) {
+  if (!await chrome.alarms.get(name)) await chrome.alarms.create(name, { periodInMinutes });
+}
+chrome.alarms.onAlarm.addListener(alarm => {
+  if (alarm.name === "jy-check") updateCommand("daily", {}, activeCount).catch(() => {});
+  if (alarm.name === "jy-queue") Oe().then(kickQueue).catch(() => {});
+});
+ensureAlarm("jy-check", 60).catch(() => {});
+
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === "local" && changes.batchConcurrency) kickQueue();
+});
+
+// 收到侧栏的写入请求后先计入忙碌数，防止在写入 IndexedDB 之前恰好触发重载。
+let submissions = 0;
+async function dispatch(r, e) {
+  const submits = ["batch-start", "download", "sniff-download", "bulk-control", "control", "pan", "engine"].includes(r.action);
+  if (submits) submissions++;
+  try { return await wt(r.action, r.data || {}, e); }
+  finally {
+    if (submits) {
+      submissions--;
+      if (["bulk-control","batch-start","control"].includes(r.action)) kickQueue();
+    }
+  }
+}
 chrome.runtime.onMessage.addListener((r, e, t) =>
   r?.target !== "background" || e.id !== chrome.runtime.id || !e.url?.startsWith(Be())
     ? !1
-    : (wt(r.action, r.data || {}, e)
+    : (dispatch(r, e)
         .then((o) => {
           (["event", "download", "sniff-download", "control", "export-blob", "native-fallback"].includes(
             r.action,
@@ -2763,7 +2999,7 @@ chrome.downloads.onChanged.addListener((r) => {
   if(r.exists || r.filename || r.state){forgetFile(r.id);if(r.exists || r.filename)ze();}
   (!r.state && !r.paused && !r.error) ||
     (Oe()
-      .then(ze)
+      .then(() => { ze(); kickQueue(); })
       .catch(() => {}),
     (r.state?.current === "complete" || r.state?.current === "interrupted") &&
       chrome.runtime
@@ -2772,14 +3008,14 @@ chrome.downloads.onChanged.addListener((r) => {
 });
 chrome.runtime.onStartup.addListener(() => {
   ready().then(Oe).catch(() => {});
-  updateCommand("daily", {}).catch(() => {});
+  updateCommand("daily", {}, activeCount).catch(() => {});
 });
 chrome.runtime.onInstalled.addListener(() => {
   ready().catch(() => {});
   updateCommand("read", {}).catch(() => {});
 });
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === "local" && ["release", "skip", "reminder"].some(key => key in changes)) {
+  if (area === "local" && ["release", "skip", "reminder", "toolbarUpdate", "scheduledHot", "hotFailure"].some(key => key in changes)) {
     syncUpdateBadge().catch(() => {});
   }
 });
@@ -2796,13 +3032,32 @@ function Fe(r, e) {
 chrome.action.onClicked.addListener((r) => Fe(r, r.url));
 chrome.runtime.onInstalled.addListener(() =>
   chrome.contextMenus.removeAll(() =>
+    [chrome.contextMenus.create({ id: "jy-open", contexts: ["action"], title: "打开即影侧栏" }),
+    chrome.contextMenus.create({ id: "jy-update", contexts: ["action"], title: "检查并更新即影" }),
     chrome.contextMenus.create({
       id: "jiying",
       title: "在即影侧边栏处理",
       contexts: ["page", "link", "video", "audio"],
-    }),
+    })],
   ),
 );
 chrome.contextMenus.onClicked.addListener((r, e) => {
   r.menuItemId === "jiying" && Fe(e, r.srcUrl || r.linkUrl || r.pageUrl);
+  if (r.menuItemId === "jy-open") Fe(e,e.url);
+  if (r.menuItemId === "jy-update") {
+    (async () => {
+      await chrome.action.setBadgeText({ text: "…" });
+      const state = await updateCommand("check", {}, activeCount);
+      if (state.offline) throw Error(state.offlineReason);
+      if (!state.release) {
+        await chrome.action.setBadgeText({ text: "✓" });
+        setTimeout(() => syncUpdateBadge().catch(() => {}), 4000);
+        return;
+      }
+      await updateCommand(await activeCount() ? "schedule-hot" : "hot-update", { version: state.release.version }, activeCount);
+    })().catch(async err => {
+      await chrome.action.setTitle({ title: "即影 · " + err.message });
+      await chrome.action.setBadgeText({ text: "!" });
+    });
+  }
 });

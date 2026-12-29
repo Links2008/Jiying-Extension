@@ -1,0 +1,16 @@
+* {box-sizing:border-box}
+:root {color-scheme:light dark;--accent:#4359e6;--base:#f9faff;--ink:#20263b;--muted:#59657c}
+body {width:304px;margin:0;padding:18px 20px 20px;font:14px/1.55 "Segoe UI","Microsoft YaHei UI",sans-serif;
+  color:var(--ink);background:radial-gradient(ellipse at 95% 0%,#7885ff24,transparent 72%),var(--base)}
+header {display:flex;align-items:center;gap:9px;font-size:16px}
+header span {margin-left:auto;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
+h1 {margin:16px 0 0;font-size:17px;line-height:1.45;font-weight:610}
+p {margin:9px 0 0;font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+progress {margin-top:12px;width:100%;height:6px;accent-color:var(--accent)}
+button {margin-top:14px;cursor:pointer;border:none;border-radius:8px;background:#4359e6;color:#fff;height:36px;font:inherit;width:100%}
+button:hover {background:#3349d3}
+@media(prefers-color-scheme:dark){:root{--accent:#aebcff;--base:#181b23;--ink:#f1f4ff;--muted:#b7c0d4}}
+@media(prefers-reduced-motion:no-preference) {
+  main {animation:open .25s cubic-bezier(.32,.02,.18,1)}
+  @keyframes open {from{opacity:.25;transform:translateY(10px)}}
+}

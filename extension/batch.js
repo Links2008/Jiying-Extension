@@ -3,7 +3,16 @@
   const direct = /\.(?:mp4|m4v|webm|mov|mkv|flv|mp3|m4a|wav|ogg|flac|aac)$/i;
   const audio = /\.(?:mp3|m4a|wav|ogg|flac|aac)$/i;
   const playingSites = /^(?:(?:www|m)\.)?bilibili\.com$/;
-  const cloud = /^(?:pan\.baidu\.com|pan\.quark\.cn|(?:www\.)?123(?:pan|684|865|912|592|panx)\.(?:com|cn))$/;
+  const cloud = /^(?:(?:pan|yun)\.baidu\.com|pan\.quark\.cn|(?:www\.)?123(?:pan\.(?:com|cn)|(?:684|865|912|592)\.com)|\d+\.share\.123pan\.cn)$/;
+  function onlyDrive(text) {
+    const links = String(text).match(/https?:\/\/[^\s<>"“”，；、]+/gi) || [];
+    return links.length>0 && links.every(raw=>{
+      try {
+        const u=new URL(raw);
+        return !u.port && !u.username && !u.password && cloud.test(u.hostname);
+      } catch {return false;}
+    });
+  }
   const LIMIT_STORAGE_KEY = "jy-batch-limit";
   const VALID_LIMITS = new Set([0, 2160, 1080, 720, 480]);
   const WHEEL_THRESHOLD = 24;
@@ -12,7 +21,6 @@
   const COVER_CACHE_LIMIT = 200;
   const loadedCovers = new Set();
   const preloadingCovers = new Set();
-  const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 
   function normalizeLimit(value) {
     const num = Number(value);
@@ -35,7 +43,7 @@
 
   function motionAllowed() {
     if (typeof document === "undefined" || typeof matchMedia !== "function") return false;
-    return !matchMedia("(prefers-reduced-motion: reduce)").matches &&
+    return document.documentElement.dataset.motion !== "off" && !matchMedia("(prefers-reduced-motion: reduce)").matches &&
       document.documentElement.dataset.input !== "keyboard";
   }
 
@@ -147,7 +155,7 @@
       try { url = new URL(raw.replace(/[。，；！？、）)\]】,;!]+$/g, "")); }
       catch { throw Error("有一条链接格式不正确，请检查后再试。"); }
       if (url.username || url.password) throw Error("请移除链接里的用户名和密码。");
-      if (cloud.test(url.hostname)) throw Error("网盘分享请在即影桌面版打开，插件无法处理登录和转存。");
+      if (cloud.test(url.hostname)) throw Error("请从「网盘」打开分享，视频链接和网盘分享请分开添加。");
       url.hash = "";
       const match = playingSites.test(url.hostname) && url.pathname.match(/^\/(?:s\/)?video\/(BV[\da-zA-Z]{10}|av\d+)\/?$/);
       if (match) {
@@ -387,7 +395,9 @@
     for (const row of rows) {
       if (!row?.ready) continue;
       const item = selectedFormat(row);
-      const size = Number(item?.size || item?.estimatedSize || 0);
+      const audioBytes = item?.audioTracks?.find(t => t.rate === row.audioRate)?.size || item?.audioSize;
+      const size = row.audioOnly ? Number(audioBytes || 0)
+        : Number(item?.size || item?.estimatedSize || 0) + (audioBytes && item?.audioSize ? audioBytes - item.audioSize : 0);
       if (size > 0) bytes += size;
       else unknown++;
     }
@@ -525,7 +535,6 @@
     const rowsRef = React.useRef(rows);
     const limitRef = React.useRef(limit);
     const batchSeq = React.useRef(0);
-    const lastResolvedUrl = React.useRef("");
     rowsRef.current = rows;
     limitRef.current = limit;
 
@@ -563,7 +572,7 @@
       const isCollection = options.collection != null ? !!options.collection : /选集|播放列表/.test(heading || "");
       const initial = options.initial || null;
       batchSeq.current++;
-      lastResolvedUrl.current = initial?.url || "";
+
       setTitle(heading);
       setCollection(isCollection);
       setMessage("");
@@ -583,14 +592,14 @@
       setCurrentUrl(focusRow ? focusRow.url : "");
       if (options.autoProbe) {
         const pendingUrls = fresh.filter(r => r.checked && !r.added && !r.ready && !r.direct).map(r => r.url);
-        if (pendingUrls.length) setTimeout(() => { probeUrls(pendingUrls).catch(() => {}); }, 0);
+        if (pendingUrls.length) setTimeout(() => { probeUrls(pendingUrls, {granted:!!options.granted}).catch(() => {}); }, 0);
       }
     }
 
     function clear() {
       if (lock.current) return;
       batchSeq.current++;
-      lastResolvedUrl.current = "";
+
       rowsRef.current = [];
       setRows([]);
       setCurrentUrl("");
@@ -600,12 +609,18 @@
     }
 
     async function ensureHostPermission(targets) {
-      if (!targets.some(row => !row.direct)) return true;
+      if (!targets.some(row => !row.direct || row.clip)) return true;
+      if (targets.every(row=>row.direct)) {
+        const origins = [...new Set(targets.filter(row => row.clip).map(row=>new URL(row.url))
+          .filter(url=>!["localhost","127.0.0.1","[::1]"].includes(url.hostname)).map(url=>url.protocol+"//"+url.hostname+"/*"))];
+        return !origins.length || chrome.permissions.request({origins});
+      }
       return chrome.permissions.request({ origins: ["http://*/*", "https://*/*"] });
     }
 
-    async function probeUrls(urls, { silentPermission = false } = {}) {
+    async function probeUrls(urls, { silentPermission = false, granted = false } = {}) {
       if (lock.current) return;
+      const seq = batchSeq.current;
       const wanted = new Set(urls);
       const targets = rowsRef.current.filter(row => wanted.has(row.url) && !row.added && !row.direct);
       if (!targets.length) return { ready: 0, failed: 0, stopped: false, summary: "" };
@@ -613,12 +628,12 @@
         if (!chrome.permissions?.contains) return;
         const granted = await chrome.permissions.contains({ origins: ["http://*/*", "https://*/*"] }).catch(() => false);
         if (!granted) return;
-      } else if (!(await ensureHostPermission(targets))) {
+      } else if (!granted && !(await ensureHostPermission(targets))) {
         const err = "需要网页访问权限才能解析所选作品。";
         setMessage(err);
         return { ready: 0, failed: 0, stopped: true, summary: err };
       }
-      const seq = batchSeq.current;
+      if (lock.current || seq !== batchSeq.current) return;
       stop.current = false;
       lock.current = true;
       setMode("probe");
@@ -635,7 +650,7 @@
             if (seq !== batchSeq.current) break;
             const ranked = rankItems(result.items);
             const chosen = selectItem(ranked, limitRef.current);
-            lastResolvedUrl.current = row.url;
+
             readyCount++;
             patch(row.url, {
               probing: false,
@@ -735,100 +750,53 @@
       return { changed, unavailable, label, tip };
     }
 
-    async function submit(saveAs, threads) {
-      if (lock.current) return;
-      let targets = rowsRef.current.filter(row => row.checked && !row.added && row.ready);
-      if (!targets.length && currentRow && currentRow.ready && !currentRow.added && rowsRef.current.every(r => !r.checked || r.added)) {
-        patch(currentRow.url, { checked: true });
-        targets = [currentRow];
+    async function submit(saveAs, threads, options = {}) {
+      if (lock.current && !(options.all && mode === "probe")) return;
+      if (mode === "probe") {
+        batchSeq.current++;
+        stop.current = true;
+        updateRows(old => old.map(row => row.probing ? {...row, probing:false, status:"待解析"} : row));
       }
-      // 兼容直接提交未解析项（如脚本直接触发下载）
-      if (!targets.length) targets = rowsRef.current.filter(row => row.checked && !row.added);
-      if (!targets.length) return;
-
-      const seq = batchSeq.current;
-      stop.current = false;
+      let targets = rowsRef.current.filter(row => row.checked && !row.added && (options.all || row.ready));
+      if (!targets.length && canSubmitCurrent) targets = [currentRow];
+      if (!targets.length) { lock.current=false; setMode(""); return; }
       lock.current = true;
       setMode("submit");
       setMessage("");
-      let success = 0, failed = 0, skipped = 0;
-      const active = new Set();
+      setNotice("");
       try {
-        if (!(await ensureHostPermission(targets)))
-          throw Error("需要网页访问权限才能解析所选作品。");
-        for (const target of targets) {
-          const row = rowsRef.current.find(r => r.url === target.url) || target;
-          while (!stop.current && active.size >= 3) {
-            setMessage("已有 3 个任务正在处理，等待空位…");
-            const tasks = await send("tasks");
-            for (const id of active) {
-              if (!tasks.some(job => job.id === id && ["queued", "running", "downloading", "paused"].includes(job.status))) active.delete(id);
-            }
-            if (active.size >= 3) await delay(1000);
-          }
-          if (stop.current || seq !== batchSeq.current) break;
-          setMessage("正在提交 " + (success + failed + skipped + 1) + " / " + targets.length);
-          patch(row.url, { error: "", submitFailed: false, status: "提交中…" });
-          try {
-            let item = row.ready ? selectedFormat(row) : null;
-            if (!item && row.direct) {
-              const path = new URL(row.url).pathname;
-              item = { url: row.url, name: row.title, kind: audio.test(path) ? "audio" : "video", format: path.split(".").pop().toUpperCase(), direct: true };
-            }
-            const needsMux = it => !!it && (it.pair || it.source === "youtube" || it.requiresMux || it.hls);
-            if (!item || (needsMux(item) && lastResolvedUrl.current !== row.url)) {
-              patch(row.url, { status: item ? "正在同步地址…" : "解析中…" });
-              const refreshed = await send("resolve-source", { url: row.url });
-              lastResolvedUrl.current = row.url;
-              item = item ? matchPreferred(refreshed.items, item) : selectItem(refreshed.items, limitRef.current);
-            }
-            if (stop.current || seq !== batchSeq.current) {
-              patch(row.url, { status: row.ready ? qualityShort(selectedFormat(row)) : "待解析" });
-              break;
-            }
-            const result = needsMux(item)
-              ? await send("sniff-download", { url: item.url, saveAs, threads })
-              : await send("download", { ...item, title: item.name, captured: true, saveAs, threads });
-            if (result.duplicate) {
-              skipped++;
-              patch(row.url, {
-                checked: false,
-                skipped: true,
-                title: item.name || row.title,
-                status: result.duplicate.active ? "已跳过 · 正在队列中" : "已跳过 · 本机已有文件"
-              });
-              continue;
-            }
-            active.add(result.id);
-            patch(row.url, {
-              added: true,
-              checked: false,
-              submitFailed: false,
-              title: item.name || row.title,
-              status: "已入队 · " + qualityShort(item)
-            });
-            success++;
-          } catch (error) {
-            patch(row.url, {
-              error: error.message || "提交失败",
-              submitFailed: true,
-              status: "提交失败 · " + (error.message || "请重试")
-            });
-            failed++;
-          }
-        }
-        const summary = (stop.current ? "已停止提交 · " : "") + "已加入 " + success + " 项" +
-          (skipped ? "，跳过 " + skipped + " 项重复任务" : "") +
-          (failed ? "，" + failed + " 项失败，可重试" : "");
+        if (!(await ensureHostPermission(targets))) throw Error("需要网页访问权限才能解析所选作品。");
+        const data = await send("batch-start", {
+          title, saveAs, threads, limit: limitRef.current, folder: options.folder, numbered: options.numbered,
+          rows: targets.map(row => {
+            const item = selectedFormat(row);
+            return {
+              url: row.url, index: row.index, title: item?.name || row.title, poster: row.poster,
+              audioOnly: !!row.audioOnly, audioRate: row.audioRate, clip: row.clip, duration: row.duration,
+              item: !row.direct && item ? {
+                url: item.url, format: item.format, source: item.source, fps: item.fps, width: item.width,
+                height: item.height, size: item.size, part: item.part, cid: item.cid, videoId: item.videoId,
+                refresh: !!(item.pair || item.requiresMux || item.hls || item.source === "youtube")
+              } : null
+            };
+          })
+        });
+        const admitted = new Set(targets.map(t => t.url)), skipped = new Set(data.skipped), present = new Set(data.present);
+        updateRows(old => old.map(row => admitted.has(row.url) ? {
+          ...row, checked: false, added: !skipped.has(row.url), skipped: skipped.has(row.url),
+          error: "", submitFailed: false, status: present.has(row.url) ? "已跳过 · 本机已有文件" : skipped.has(row.url) ? "已跳过 · 正在队列中" : "已入队"
+        } : row));
+        const summary = "已加入 " + data.success + " 项" +
+          (skipped.size ? "，跳过 " + skipped.size + " 项重复任务" : "，关闭侧栏也会继续");
         setMessage(summary);
-        return { success, failed, skipped, stopped: stop.current, summary };
+        return { success: data.success, skipped: skipped.size, failed: 0, summary };
       } catch (error) {
-        setMessage(error.message);
+        const summary = error.message || "无法提交，请重试。";
+        setMessage(summary);
+        return { success: 0, failed: targets.length, summary };
       } finally {
-        if (seq === batchSeq.current) {
-          lock.current = false;
-          setMode("");
-        }
+        lock.current = false;
+        setMode("");
       }
     }
 
@@ -898,7 +866,7 @@
       }));
   }
 
-  function List({ React, batch, close, openOne, playlist, reload }) {
+  function List({ React, batch, close, openOne, playlist, reload, backgroundAll }) {
     const h = React.createElement;
     const {
       rows, title, collection, currentRow, limit, mode, busy, selected, readySelected,
@@ -925,6 +893,7 @@
     const qualityTriggerRef = React.useRef(null);
     const stepRef = React.useRef(null);
     const prevPickerOpen = React.useRef(false);
+    globalThis.JiyingMotion.useDeckTurn(React,deckRef,flipState,currentRow?.url);
 
     const pickerPresence = usePresence(React, pickerOpen, 120);
     const qualityPresence = usePresence(React, pickerOpen && qualityMenuOpen, 90);
@@ -1049,10 +1018,15 @@
       : deckPos === "last" ? rows[currentIdx - 2]
       : rows[currentIdx - 1];
 
-    const step = delta => {
+    const step = (delta,moved=0,origin) => {
       if (count < 2) return;
       const next = rows[(currentIdx + delta + count) % count];
-      setFlipState(old => ({ dir: delta > 0 ? 1 : -1, tick: old.tick + 1 }));
+      const node=deckRef.current,front=node?.querySelector(".jy-photo-front"),old=node?.querySelector(".jy-photo-outgoing");
+      const previous=origin || (front&&getComputedStyle(front).transform);
+      const reverse=flipState.from===next.url && old?.getAnimations().some(a=>a.id==="jy-cover-out")
+        ? getComputedStyle(old).transform : "";
+      setFlipState(state=>({dir:delta>0?1:-1,tick:state.tick+1,from:currentRow.url,to:next.url,
+        poster:currentRow.poster,pos:deckPos,moved,previous,reverse}));
       batch.setCurrent(next.url, collection);
     };
     stepRef.current = step;
@@ -1073,6 +1047,9 @@
       const clamped = Math.max(-76, Math.min(76, dx));
       const progress = Math.max(-1, Math.min(1, clamped / Math.max(120, width * 0.62)));
       const abs = Math.abs(progress);
+      if (node.dataset.dragging!=="true") {
+        for (const a of node.getAnimations({subtree:true})) if (a.id.startsWith("jy-cover-")) a.cancel();
+      }
       node.dataset.dragging = "true";
       node.style.setProperty("--drag-x", clamped.toFixed(1) + "px");
       node.style.setProperty("--drag-p", progress.toFixed(4));
@@ -1116,10 +1093,12 @@
       dragRef.current = null;
       const dx = event.clientX - drag.x;
       const threshold = Math.min(32, drag.width * 0.18);
+      const origin=drag.moved?getComputedStyle(deckRef.current.querySelector(".jy-photo-front")).transform:"";
       finishDragVisual();
       if (drag.moved) {
-        if (dx <= -threshold) step(1);
-        else if (dx >= threshold) step(-1);
+        const moved=Math.min(.88,Math.abs(dx)/drag.width);
+        if (dx <= -threshold) step(1,moved,origin);
+        else if (dx >= threshold) step(-1,moved,origin);
         return;
       }
       // 点中左侧露出的后层封面时返回上一条，其余短按翻到下一条（对齐桌面端 PreviousPhotoAt）。
@@ -1253,6 +1232,8 @@
             onPointerCancel: onDeckPointerCancel,
             onLostPointerCapture: onDeckPointerCancel
           },
+            flipState.to===currentRow.url && h("div",{className:"jy-photo jy-photo-outgoing",key:"previous-"+flipState.tick,"aria-hidden":true},
+              h(CoverPhoto,{React,url:flipState.poster,failedMap:failedCovers,onFail:markCoverFailed})),
             rearSecond && h("div", { className: "jy-photo jy-photo-back", "aria-hidden": "true" },
               h(CoverPhoto, { React, url: rearSecond.poster, failedMap: failedCovers, onFail: markCoverFailed })),
             rearFirst && h("div", { className: "jy-photo jy-photo-mid", "aria-hidden": "true" },
@@ -1312,6 +1293,9 @@
                 onClick: () => batch.probeOne(currentRow.url)
               }, currentRow.probeFailed ? "重试本条" : "读取本条画质"))),
 
+      activeFormat && !currentRow.added && h(globalThis.JiyingWorkspace.BatchMedia, {
+        key:currentRow.url, React, row:currentRow, item:activeFormat, disabled:busy, patch:next=>batch.patch(currentRow.url,next)
+      }),
       /* 主卡操作栏：当前条勾选 + 辅助解析/停止按钮（不与底部主按钮重复） */
       h("div", { className: "jy-batch-bar" },
         h("label", { className: "jy-include-check", "data-disabled": busy || currentRow.added || undefined },
@@ -1322,10 +1306,9 @@
             onChange: e => batch.patch(currentRow.url, { checked: e.target.checked })
           }),
           h("span", null, currentRow.added ? "已入队" : currentRow.checked ? "已选中" : "选中此片")),
-        busy
-          ? h("button", { type: "button", className: "jy-pill-btn", onClick: batch.stop },
-              mode === "probe" ? "停止解析" : "停止后续提交")
-          : readySelected.length > 0 && unparsedSelected.length > 0 && h("button", {
+        mode === "probe"
+          ? h("button", { type: "button", className: "jy-pill-btn", onClick: batch.stop }, "停止解析")
+          : !busy && readySelected.length > 0 && unparsedSelected.length > 0 && h("button", {
               type: "button", className: "jy-pill-btn",
               onClick: () => batch.probeSelected()
             }, retryOnly ? "重试失败项（" + failedSelected.length + "）" : "解析剩余项")),
@@ -1335,6 +1318,9 @@
         role: "status"
       }, (!pickerOpen && notice) || message || summaryParts.join("  ·  ")),
 
+      mode !== "submit" && unparsedSelected.length > 0 && h("button", {
+        type:"button", className:"jy-enqueue-all", onClick:backgroundAll
+      }, "后台解析并下载所选（" + selected.length + "）"),
       /* 播放列表截断与补充说明 */
       playlist && (playlist.title || playlist.truncated || playlist.fromPage > 0 || playlist.skipped > 0) &&
         h("div", { className: "jy-playlist-title" },
@@ -1525,7 +1511,7 @@
                   h("button", { type: "button", className: "jy-pill-btn", onClick: resetFilter }, "清除筛选"))
               : visible.map(row => {
                   const fmt = row.ready ? selectedFormat(row) : null;
-                  const rightText = row.added ? row.status : row.probeFailed || row.submitFailed ? (row.error || row.status) : fmt ? qualityShort(fmt) : row.status;
+                  const rightText = row.added || row.skipped ? row.status : row.probeFailed || row.submitFailed ? (row.error || row.status) : fmt ? (row.audioOnly ? "M4A" : qualityShort(fmt)) + (row.clip ? " · 片段" : "") : row.status;
                   return h("div", {
                     key: row.url,
                     className: "jy-entry",
@@ -1555,9 +1541,10 @@
   }
 
   globalThis.JiyingBatch = {
-    links, selectItem, useBatch, List, playlistLink,
+    links, onlyDrive, selectItem, useBatch, List, playlistLink,
     parseRange, matchesEntry, applyQuality, sizeSummary, matchPreferred, qualityHeight,
     LIMIT_STORAGE_KEY, loadSavedLimit, saveLimit, summarizeStates, qualityMenuOptions,
+    selectedFormat, formatBytes,
     neighborPosters, resolveWheelStep
   };
 })();

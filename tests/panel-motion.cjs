@@ -45,7 +45,7 @@ let ctx,tab;
   const one=sel=>tab.locator(sel);
   const stage=one(".panel-stage");
   await stage.waitFor();
-  const nav={tasks:".single-tabs button:last-child",download:".single-tabs button:first-of-type",settings:"[aria-label='打开设置']",back:".single-back"};
+  const nav={tasks:".single-tabs button:nth-of-type(2)",download:".single-tabs button:first-of-type",settings:"[aria-label='打开设置']",back:".single-back"};
   const settle=async()=>{
     await tab.evaluate(async()=>{
       window.freeze=null;
@@ -102,8 +102,9 @@ let ctx,tab;
     });
     console.log("平移",key,JSON.stringify(data));
     await tab.screenshot({path:path.join(dir,"motion-"+key+".png")});
-    assert.ok(data.before.y<0 && data.before.y>-4 && data.after.y>0 && data.after.y<8);
-    assert.equal(data.before.ms,150);assert.equal(data.after.ms,250);
+    const direction=["back","download"].includes(key)?-1:1;
+    assert.ok(data.before.y*direction<0 && data.before.y*direction>-5 && data.after.y*direction>0 && data.after.y*direction<14);
+    assert.equal(data.before.ms,105);assert.equal(data.after.ms,250);
     assert.ok(data.before.inert && !data.after.inert);
     for(const item of [data.before,data.after]){
       assert.ok(item.opacity>0 && item.opacity<1);

@@ -1,0 +1,68 @@
+/* 网盘和桌面引擎复用侧栏的颜色、边距与交互节奏。 */
+.actual-panel .jy-component {display:flex;flex-direction:column;gap:12px;min-width:0;padding:0 0 20px;font-size:13px}
+.jy-component .single-view-heading {display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0;min-height:34px}
+.actual-panel .jy-component h3,.actual-panel .jy-component p {margin:0;padding:0}
+.actual-panel .jy-component h3 {font-size:14px;line-height:21px;font-weight:650}
+.actual-panel .jy-component p,.jy-component small {font-size:12px;line-height:1.65;color:var(--secondary);overflow-wrap:anywhere}
+.actual-panel .jy-component p.inline-error {color:var(--danger,#bc3939);font-weight:500}
+.actual-panel .jy-component a {color:var(--accent);width:fit-content;text-decoration:none}
+.actual-panel .jy-component a:hover {text-decoration:underline}
+.jy-native-block,.jy-confirm {display:flex;flex-direction:column;gap:10px;min-width:0;padding:14px;border:1px solid var(--edge);background:var(--frost);border-radius:14px}
+.jy-confirm {padding:12px;background:var(--tint);border-color:var(--line)}
+.jy-native-line,.jy-native-actions {display:flex;align-items:center;gap:8px;min-width:0;justify-content:space-between}
+.jy-native-actions {flex-wrap:wrap;justify-content:flex-start;gap:6px}
+.jy-native-line>strong,.jy-native-line>span,.jy-file-label span {flex:1;min-width:0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.jy-native-line>small {flex:none;font-size:11px}
+.jy-native-block label {display:flex;align-items:center;gap:6px;min-width:0;color:var(--text);font-size:12px}
+.actual-panel .jy-native-block :is(input:not([type=checkbox]),select,textarea) {
+  display:block;flex:1;min-width:0;width:100%;border:1px solid var(--edge);border-radius:8px;background:var(--frost);
+  color:var(--text);font:inherit;font-size:13px;line-height:1.55;padding:7px 9px;outline:none;box-sizing:border-box
+}
+.actual-panel .jy-native-block :is(input:not([type=checkbox]),select,textarea):focus {border-color:var(--accent);box-shadow:0 0 0 2px var(--tint)}
+.jy-native-block textarea {resize:vertical;min-height:68px;overflow-wrap:anywhere}
+.actual-panel .jy-native-block input[type=checkbox] {flex:none;width:15px;height:15px;margin:0;accent-color:var(--action)}
+.actual-panel .jy-native-block button {
+  min-height:30px;flex:none;min-width:0;max-width:100%;border:1px solid var(--line);border-radius:8px;padding:5px 9px;font-size:12px;
+  font-weight:550;line-height:1.5;background:var(--frost);color:var(--text);transition:background .15s,border-color .15s,color .15s
+}
+.actual-panel .jy-native-block button:not(:disabled):is(:hover,[aria-pressed=true]) {border-color:var(--accent);color:var(--accent);background:var(--tint)}
+.actual-panel .jy-native-block button.primary {background:var(--action);color:white;border-color:transparent;min-height:36px;padding-inline:14px}
+.actual-panel .jy-native-block button.primary:not(:disabled):hover {color:white;background:var(--action-hover);border-color:transparent}
+.actual-panel .jy-native-block button.wide {width:100%}
+.jy-native-block button:disabled {opacity:.55;cursor:default}
+.jy-native-block .jy-native-task {display:grid;gap:4px;padding-top:10px;border-top:1px solid var(--line)}
+.jy-native-task progress {display:block;width:100%;height:5px;border:none;accent-color:var(--action);overflow:hidden;border-radius:6px}
+.jy-native-task progress::-webkit-progress-bar {background:var(--line)}
+.jy-native-task progress::-webkit-progress-value {background:var(--action);border-radius:6px;transition:width .24s var(--jy-curve)}
+.jy-drive-accounts>.jy-native-actions {display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+.actual-panel .jy-drive-accounts>.jy-native-actions button {padding:9px 2px}
+.jy-drive-accounts button small {display:block;margin-top:3px;font-size:11px;font-weight:400;color:var(--secondary)}
+.jy-drive-accounts button[data-linked=true] small {color:var(--accent)}
+.jy-component .jy-qr {display:flex;flex-direction:column;gap:9px;align-items:center;text-align:center;padding:8px 0}
+.jy-qr img {display:block;background:white;border:7px solid #fff;max-width:min(100%,190px);height:auto;border-radius:8px}
+.jy-drive-list {display:flex;flex-direction:column;gap:2px;max-height:43vh;overflow:auto;overscroll-behavior:contain}
+.actual-panel .jy-drive-list .jy-file-label {flex:1;display:flex;align-items:center;gap:6px;padding:6px 0;background:none;border:none;font-weight:400;text-align:left}
+.jy-file-label svg {color:var(--secondary);flex:none}
+.jy-working {display:flex;align-items:center;gap:8px;padding:6px 0;font-size:12px;color:var(--secondary)}
+.jy-working>i {width:12px;height:12px;border:2px solid var(--tint);border-top-color:var(--accent);border-radius:50%;animation:jy-spin-wait .85s linear infinite}
+@keyframes jy-spin-wait {to{transform:rotate(360deg)}}
+@media (max-width:330px) {
+  .actual-panel .jy-native-block {padding:10px}
+  .jy-native-line {gap:5px}
+  .actual-panel .jy-native-block button {padding-inline:7px}
+}
+@media (prefers-reduced-motion:reduce) {
+  .jy-working>i {animation:none}
+  .jy-native-task progress::-webkit-progress-value {transition:none}
+}
+:root[data-motion=off] .jy-working>i {animation:none}
+
+.actual-panel .jy-engine-prefs summary {display:flex;justify-content:space-between;align-items:center;list-style:none;cursor:pointer;font-weight:600}
+.jy-engine-prefs[open] summary svg {transform:rotate(90deg)}
+.jy-engine-body {display:flex;flex-direction:column;gap:10px;padding-top:12px}
+.jy-engine-body h3:not(:first-child) {border-top:1px solid var(--line);padding-top:10px}
+.jy-engine-poster {width:100%;max-height:220px;object-fit:cover;border-radius:9px;aspect-ratio:16/9}
+.jy-engine-body>label>select,.jy-native-block>label>select {max-width:72%;margin-left:auto}
+.jy-native-block .jy-clip {margin:0;padding:0;border:0;background:transparent}
+.actual-panel .jy-home-tools {flex-wrap:wrap}
+@media(max-width:351px){.actual-panel .jy-home-tools button {padding-inline:7px;gap:4px}}

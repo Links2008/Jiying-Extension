@@ -182,6 +182,7 @@ function F1(t, l = Date.now()) {
         : "";
   return {
     label:
+      t.kind === "batch" && t.status === "running" ? "正在解析" :
       t.kind === "mux" && t.phase === "export" && t.status === "downloading"
         ? hr.export
         : t.status === "running"
@@ -229,7 +230,7 @@ function Ly({ task: t, inspection }) {
           " ",
           inspection && !inspection.warning ? "上次处理失败，可重试" : l.label,
           t.status==="completed" && (0,w.jsx)("small",{className:"jy-file-state","data-state":file,
-            children:file==="present"?"本机已有":file==="missing"?"原位置已无文件":"文件状态未知"}),
+            children:t.kind==="engine"?"本机导出":file==="present"?"本机已有":file==="missing"?"原位置已无文件":"文件状态未知"}),
         ],
       }),
       l.active && l.percent !== null && (0, w.jsxs)("small", { children: [l.percent, "%"] }),
@@ -263,7 +264,7 @@ function Ly({ task: t, inspection }) {
     ],
   });
 }
-function br({ goParse: t, tasks: l, refresh: e, notify: a, error: n, loading: u, filter:i, setFilter:c, query:f, setQuery:s }) {
+function br({ history = false, driveCounts, viewDrive, goParse: t, tasks: l, refresh: e, notify: a, error: n, loading: u, filter:i, setFilter:c, query:f, setQuery:s }) {
   const [inspection,setInspection]=Rt.useState(null);
   const searchRef=Rt.useRef(null);
   let [v, g] = (0, Rt.useState)(null),
@@ -301,10 +302,11 @@ function br({ goParse: t, tasks: l, refresh: e, notify: a, error: n, loading: u,
     }, []),
     (0, Rt.useLayoutEffect)(() => {
       if (!v) return;
-      let T = document.querySelector('[role="menu"]'),
-        B = R.current;
-      if (!T || !B) return;
-      let b = document.querySelector('[data-view="tasks"] .single-panel-scroll').getBoundingClientRect(),
+      const B = R.current, T = B?.closest(".row-menu")?.querySelector('[role="menu"]');
+      if (!T || !B || !B.closest('.panel-page[data-active=true]')) return;
+      // 顶层弹出菜单不受列表项进场动画、滚动裁切和父层 transform 的影响。
+      if (typeof T.showPopover==="function" && !T.matches(":popover-open")) T.showPopover();
+      let b = B.closest(".single-panel-scroll").getBoundingClientRect(),
         V = B.getBoundingClientRect(),
         st = T.offsetHeight,
         _ = T.offsetWidth,
@@ -351,7 +353,7 @@ function br({ goParse: t, tasks: l, refresh: e, notify: a, error: n, loading: u,
       }
   }
   function U(T, B) {
-    let b = document.querySelector('[data-view="tasks"] .single-panel-scroll').getBoundingClientRect(),
+    let b = B.currentTarget.closest(".single-panel-scroll").getBoundingClientRect(),
       V = B.currentTarget.getBoundingClientRect();
     ((R.current = B.currentTarget),
       z({
@@ -381,9 +383,10 @@ function br({ goParse: t, tasks: l, refresh: e, notify: a, error: n, loading: u,
   let Sl = l.filter(
     (T) =>
       (i === "all" ||
+        (i === "failed" && ["failed","interrupted","cancelled"].includes(T.status)) ||
         (i === "active" && ["queued", "running", "downloading", "paused"].includes(T.status)) ||
         (i === "done" && T.status === "completed")) &&
-      (!search || [T.title,T.localFile?.name,taskDate(T.createdAt).day].some(value=>String(value||"").toLowerCase().includes(search))),
+      (!search || [T.title,T.localFile?.name,T.batchTitle,T.folder,taskDate(T.createdAt).day].some(value=>String(value||"").toLowerCase().includes(search))),
   );
   return (0, w.jsxs)("section", {
     children: [
@@ -393,7 +396,7 @@ function br({ goParse: t, tasks: l, refresh: e, notify: a, error: n, loading: u,
           (0, w.jsxs)("div", {
             className: "queue-heading",
             children: [
-              (0, w.jsx)("h2", { children: "传输队列" }),
+              (0, w.jsx)("h2", { children: history?"下载记录":"传输队列" }),
               (0, w.jsxs)("span", { children: ["共 ", Sl.length, " 项"] }),
             ],
           }),
@@ -403,10 +406,10 @@ function br({ goParse: t, tasks: l, refresh: e, notify: a, error: n, loading: u,
       (0, w.jsx)("div", {
         className: "single-filter",
         role:"group","aria-label":"筛选传输任务",
-        style:{"--filter-index":i==="active"?1:i==="done"?2:0},
+        style:{"--filter-index":i==="active"||i==="failed"?1:i==="done"?2:0},
         children: [
           ["all", "全部"],
-          ["active", "进行中"],
+          history ? ["failed","未完成"] : ["active", "进行中"],
           ["done", "已完成"],
         ].map(([T, B]) =>
           (0, w.jsx)(
@@ -432,6 +435,9 @@ function br({ goParse: t, tasks: l, refresh: e, notify: a, error: n, loading: u,
           f && (0,w.jsx)(sn,{icon:"x",label:"清空搜索",onClick:()=>{s("");searchRef.current?.focus();}}),
         ],
       }),
+      !!driveCounts?.total && (0,w.jsx)("button",{className:"jy-enqueue-all",onClick:viewDrive,
+        children:"网盘传输 · "+(driveCounts.active?driveCounts.active+" 项进行中":driveCounts.total+" 条记录")+" ›"}),
+      (0,w.jsx)(globalThis.JiyingWorkspace.QueueTools,{React:Rt,rows:Sl,send:pl,refresh:e,notify:a,history,confirmDialog:Z1}),
       n && (0, w.jsx)("p", { className: "inline-error", role: "alert", children: n }),
       u && !l.length
         ? (0, w.jsx)("div", {
@@ -464,7 +470,7 @@ function br({ goParse: t, tasks: l, refresh: e, notify: a, error: n, loading: u,
               className: "empty-state",
               children: [
                 (0, w.jsx)(qt, { name: "layout-list", size: 26 }),
-                (0, w.jsx)("h3", { children: l.length ? "没有匹配的任务" : "队列空空如也" }),
+                (0, w.jsx)("h3", { children: l.length ? "没有匹配的任务" : history ? "暂无下载记录" : "队列空空如也" }),
                 (0, w.jsx)("p", {
                   children: l.length ? "试试其他筛选条件。" : "解析链接后，任务会出现在这里。",
                 }),
@@ -490,17 +496,19 @@ function br({ goParse: t, tasks: l, refresh: e, notify: a, error: n, loading: u,
                             (0, w.jsx)("h3", { children: T.title }),
                             (0, w.jsxs)("p", {
                               children: [
-                                T.mediaType === "audio" ? "音频下载" : T.parameters?.clip ? "视频截取" : T.kind === "mux" ? "音画合并" : "视频下载",
+                                T.batchIndex && (0,w.jsx)("span",{className:"jy-batch-index",children:"#"+T.batchIndex+" · "}),
+                                T.localTool ? "本地"+T.localTool : T.kind === "engine" ? (T.clip?"引擎截取":T.mediaType==="audio"?"引擎音频":"桌面引擎") : T.mediaType === "audio" ? "音频下载" : T.parameters?.clip ? "视频截取" : T.kind === "mux" ? "音画合并" : "视频下载",
                                 (0, w.jsxs)("span", {
                                   children: [
                                     " \xB7 ",
-                                    T.mediaType === "audio" ? T.format : T.width && T.height
+                                    T.mediaType === "audio" ? T.format || /\.(m4a|aac|mp3|flac|wav|ogg)$/i.exec(T.title||"")?.[1]?.toUpperCase() || "原始音频" : T.width && T.height
                                       ? T.width + "\xD7" + T.height
                                       : T.height
                                         ? T.height + "p"
                                         : /^\d+p$/i.test(T.format || "")
                                           ? T.format
-                                          : "分辨率未记录",
+                                          : T.kind==="engine" ? T.format || "原始画质"
+                                          : T.kind==="batch" ? "待解析" : T.format || "分辨率未记录",
                                   ],
                                 }),
                                 date.clock && (0,w.jsx)("time",{dateTime:date.iso,title:"创建于 "+date.day+" "+date.clock,
@@ -518,13 +526,13 @@ function br({ goParse: t, tasks: l, refresh: e, notify: a, error: n, loading: u,
                       children: [
                         T.status === "completed" && T.localFile?.state==="missing" && (T.parameters || T.url)
                           ? (0,w.jsx)("button",{className:"text-button",disabled:!!o,onClick:()=>O(T,"redownload"),children:"重新下载"})
-                          : T.status === "completed" && T.localFile?.state==="present"
+                          : T.status === "completed" && (T.kind==="engine" || T.localFile?.state==="present")
                           ? (0, w.jsx)("button", {
                               className: "text-button",
                               onClick: () => O(T, "show"),
                               children: "显示文件",
                             })
-                          : T.kind === "download" && T.status === "paused"
+                          : ["batch","download"].includes(T.kind) && T.status === "paused"
                             ? (0, w.jsx)("button", {
                                 className: "text-button",
                                 onClick: () => O(T, "resume"),
@@ -536,7 +544,7 @@ function br({ goParse: t, tasks: l, refresh: e, notify: a, error: n, loading: u,
                                   onClick: () => O(T, "retry"),
                                   children: "重试",
                                 })
-                              : T.kind === "download" && T.status === "downloading"
+                              : (T.kind === "download" && T.status === "downloading") || (T.kind === "batch" && ["queued","running"].includes(T.status))
                                 ? (0, w.jsx)("button", {
                                     className: "text-button",
                                     onClick: () => O(T, "pause"),
@@ -551,7 +559,7 @@ function br({ goParse: t, tasks: l, refresh: e, notify: a, error: n, loading: u,
                             children:o===T.id?"检查中…":"检查轨道"
                           }),
                         T.status === "completed" &&
-                          !T.height && T.mediaType !== "audio" &&
+                          T.kind!=="engine" && !T.height && T.mediaType !== "audio" &&
                           (0, w.jsxs)("label", {
                             className: "text-button file-label",
                             children: [
@@ -578,10 +586,11 @@ function br({ goParse: t, tasks: l, refresh: e, notify: a, error: n, loading: u,
                               (0, w.jsxs)("div", {
                                 className: "dropdown-menu real-menu",
                                 role: "menu",
-                                style: y,
+                                popover: "manual",
+                                style: {...y,margin:0,bottom:"auto",right:"auto"},
                                 onKeyDown: ft,
                                 children: [
-                                  Number.isInteger(T.downloadId) && (T.status!=="completed" || T.localFile?.state==="present") &&
+                                  Number.isInteger(T.downloadId) && (["downloading","paused"].includes(T.status) || T.localFile?.state==="present") &&
                                     (0, w.jsx)("button", {
                                       role: "menuitem",
                                       onClick: () => O(T, "show"),
@@ -736,7 +745,11 @@ function safeHttpsPoster(value) {
   const normalized = raw.startsWith("//") ? "https:" + raw : raw.replace(/^http:\/\//i, "https://");
   return /^https:\/\//i.test(normalized) ? normalized : "";
 }
-function pr({ select: t, selectedUrl: l, invalidate: e, batch, audioOnly }) {
+function pr({ select: t, selectedUrl: l, invalidate: e, batch, audioOnly, options, notify, openPan, openEngine, backgroundAll }) {
+  const [importing,setImporting]=Yt.useState(false);
+  const [intro,setIntro]=Yt.useState("");
+  const [track,setTrack]=Yt.useState(0);
+  const ui = globalThis.JiyingWorkspace;
   let [a, n] = (0, Yt.useState)({ items: [] }),
     [u, i] = (0, Yt.useState)(""),
     [c, f] = (0, Yt.useState)(!1),
@@ -774,10 +787,10 @@ function pr({ select: t, selectedUrl: l, invalidate: e, batch, audioOnly }) {
   }
   let o = (0, Yt.useRef)(!1);
   function h() {
-    ((S.current = null), (o.current = !1), d.current.invalidate());
+    ((S.current = null), (o.current = !1), setTrack(0), d.current.invalidate());
   }
   function y(b) {
-    ((S.current = b.url), d.current.select(b));
+    ((S.current = b.url), d.current.select(b.audioTracks?.length ? {...b, audioRate: b.audioRate ?? track} : b));
   }
   function z(b) {
     if (
@@ -789,7 +802,9 @@ function pr({ select: t, selectedUrl: l, invalidate: e, batch, audioOnly }) {
       S.current && !b.items.some((V) => V.url === S.current && V.downloadable) && h(),
       !o.current)
     ) {
-      let V = b.items.find((st) => st.downloadable);
+      const good = b.items.filter(st=>st.downloadable);
+      const cap = Number(options.value.preferredQuality);
+      let V = cap ? good.find(st=>globalThis.JiyingBatch.qualityHeight(st)<=cap) || good.at(-1) : good[0];
       V && V.url !== S.current && y(V);
     }
   }
@@ -845,6 +860,7 @@ function pr({ select: t, selectedUrl: l, invalidate: e, batch, audioOnly }) {
   }
   async function N(b = u, V, expandList=false) {
     if (c || batch.busy) return;
+    if (globalThis.JiyingBatch.onlyDrive(b)) return openPan(b);
     detach().catch(()=>{});
     if (!b.trim()) i("");
     const previous=a.playlist && expandList ? batch.rows : null;
@@ -863,7 +879,11 @@ function pr({ select: t, selectedUrl: l, invalidate: e, batch, audioOnly }) {
       const entries = globalThis.JiyingBatch.links(b);
       if (entries.length > 1) {
         r.current = "batch";
-        batch.start(entries, "批量下载", { collection: false, autoProbe: true });
+        const needsWeb = entries.some(row => !/\.(?:mp4|m4v|webm|mov|mkv|flv|mp3|m4a|wav|ogg|flac|aac)$/i.test(new URL(row.url).pathname));
+        if (needsWeb && !(await chrome.permissions.request({origins:["http://*/*","https://*/*"]})))
+          throw Error("需要网页访问权限才能解析所选作品。");
+        if (st!==m.current) return;
+        batch.start(entries, "批量下载", { collection: false, autoProbe: true, granted: true });
         return;
       }
       let _ = entries[0]?.url || (b.trim() ? dr(th(b.trim())) : ""),
@@ -1003,11 +1023,26 @@ function pr({ select: t, selectedUrl: l, invalidate: e, batch, audioOnly }) {
   return (0, C.jsxs)("section", {
     className: "desktop-parse " + (M.current ? "has-result" : ""),
     children: [
+      importing && (0,C.jsx)(ui.Importer,{React:Yt,initial:intro,notify,close:()=>setImporting(false),
+        submit:value=>{setImporting(false);R(value);N(value);}}),
       (0, C.jsx)("h2", { children: "从网里，汲一勺光" }),
       (0, C.jsx)("p", { className: "subtitle", children: "粘贴作品、播放列表或多条链接，选择画质后下载。" }),
       (0, C.jsxs)("form", {
         className: "probe",
         "aria-busy": c,
+        onDragOver:event=>{if(event.dataTransfer.types.includes("Files"))event.preventDefault();},
+        onDrop:async event=>{
+          if(!event.dataTransfer.files.length)return;
+          event.preventDefault();
+          const file=event.dataTransfer.files[0];
+          if(batch.busy || c)return;
+          if(!/\.(txt|csv|m3u|url)$/i.test(file.name)||file.size>2097152)return notify("请拖入 2 MB 以内的链接文件。",true);
+          try {
+            const raw=await file.text();
+            if(/^#EXT-X-/m.test(raw))return notify("请粘贴播放清单地址。",true);
+            setIntro(raw);setImporting(true);
+          }catch{notify("文件读取失败。",true);}
+        },
         onSubmit: (b) => {
           (b.preventDefault(), N());
         },
@@ -1024,6 +1059,9 @@ function pr({ select: t, selectedUrl: l, invalidate: e, batch, audioOnly }) {
               const text=event.clipboardData.getData("text/plain");
               if (!text) return;
               const multi=(text.match(/https?:\/\//gi)||[]).length > 1;
+              if (!multi && options.value.autoParse && /^https?:\/\//i.test(text.trim()) && !c) {
+                event.preventDefault(); R(text.trim()); N(text.trim()); return;
+              }
               if (multi || /[\r\n\t]/.test(text)) {
                 event.preventDefault();
                 const flat=text.replace(/[\r\n\t]+/g," ").replace(/\s{2,}/g," ").trim();
@@ -1075,8 +1113,19 @@ function pr({ select: t, selectedUrl: l, invalidate: e, batch, audioOnly }) {
             (0,C.jsx)(qt,{name:"chevron-right",size:13})
           ]})
         ]}),
+      !batch.rows.length && !X.length && !c && (0,C.jsxs)("div",{className:"jy-home-tools",children:[
+        (0,C.jsxs)("button",{type:"button",onClick:()=>{setIntro(u);setImporting(true);},children:[
+          (0,C.jsx)(ui.Icon,{React:Yt,name:"list"}),"批量添加"]}),
+        (0,C.jsxs)("button",{type:"button",onClick:()=>openPan(u),children:[
+          (0,C.jsx)(ui.Icon,{React:Yt,name:"cloud"}),"网盘"]}),
+        (0,C.jsxs)("button",{type:"button",onClick:()=>openEngine(u),children:[
+          (0,C.jsx)(ui.Icon,{React:Yt,name:"engine"}),"桌面引擎"]}),
+        (0,C.jsxs)("button",{type:"button",onClick:()=>chrome.tabs.create({url:chrome.runtime.getURL("studio.html")}),children:[
+          (0,C.jsx)(ui.Icon,{React:Yt,name:"trim"}),"本地工具"]})
+      ]}),
       !batch.rows.length && !s && u.trim() && (() => {
         try {
+          if(globalThis.JiyingBatch.onlyDrive(u))return (0,C.jsx)("p",{className:"jy-hint",children:"已识别网盘分享，点解析后查看文件。"});
           const parsed = globalThis.JiyingBatch.links(u);
           if (parsed.length > 1) {
             const rawTokens = (u.replace(/(?:[，；、。]|,\s*|;)(?=https?:\/\/)/gi, " ").match(/https?:\/\/[^\s<>"“”]+/gi) || []).length;
@@ -1105,7 +1154,7 @@ function pr({ select: t, selectedUrl: l, invalidate: e, batch, audioOnly }) {
         (0,C.jsx)("button",{type:"button",disabled:c,onClick:()=>{i("");N("");},children:"读取当前页"})
       ]}),
       batch.rows.length > 0 && (0,C.jsx)(globalThis.JiyingBatch.List,{
-        React:Yt, batch, playlist:a.playlist,reload:()=>N(u,undefined,true),openOne:url=>{i(url);N(url);},
+        React:Yt, batch, backgroundAll, playlist:a.playlist,reload:()=>N(u,undefined,true),openOne:url=>{i(url);N(url);},
         close:()=>{
           if(a.parts?.length){
             const target=batch.currentRow?.url||a.pageUrl;
@@ -1255,6 +1304,13 @@ function pr({ select: t, selectedUrl: l, invalidate: e, batch, audioOnly }) {
                     "仅下载原音轨（M4A）"
                   ]
                 }),
+                (0,C.jsx)(ui.Track,{React:Yt,item:ft.find(item=>item.url===l)||ft[0],rate:track,change:rate=>{
+                  const original=ft.find(item=>item.url===l)||ft[0];
+                  o.current=true;
+                  setTrack(rate);
+                  const size=original.audioTracks?.find(t=>t.rate===rate)?.size||original.audioSize;
+                  y(audioOnly ? {...original,audioOnly:true,audioRate:rate,format:"M4A",size:0,estimatedSize:size} : {...original,audioRate:rate});
+                }}),
                 !audioOnly && (0, C.jsx)("fieldset", {
                   "aria-label": "下载画质",
                   children: ft.map((b) =>
@@ -1349,14 +1405,27 @@ var A = Nt(Al(), 1),
   lh = [
     ["download", "link", "解析"],
     ["tasks", "download", "传输队列"],
+    ["history", "history", "下载记录"],
   ];
 function Xy() {
   const update = globalThis.JiyingUpdates.useUpdates($);
+  const ui=globalThis.JiyingWorkspace;
+  const options=ui.useOptions($);
+  const [historyFilter,setHistoryFilter]=$.useState("all"),[historyQuery,setHistoryQuery]=$.useState("");
+  const [panText,setPanText]=$.useState("");
+  const [engineText,setEngineText]=$.useState("");
+  const [driveCounts,setDriveCounts]=$.useState(null);
+  $.useEffect(()=>{
+    const sync=(changes,area)=>{if(area==="session" && changes.driveCounts)setDriveCounts(changes.driveCounts.newValue);};
+    chrome.storage.session.get("driveCounts").then(v=>setDriveCounts(v.driveCounts)).catch(()=>{});
+    chrome.storage.onChanged.addListener(sync);
+    return ()=>chrome.storage.onChanged.removeListener(sync);
+  },[]);
   const batch = globalThis.JiyingBatch.useBatch($, pl);
   const batching = batch.rows.length > 0;
   const [range,setRange]=$.useState(null);
   const [filter,setFilter]=$.useState("all"), [query,setQuery]=$.useState("");
-  const pane=$.useRef("download"), scroll=$.useRef({download:0,tasks:0,settings:0});
+  const pane=$.useRef("download"), scroll=$.useRef({download:0,tasks:0,history:0,pan:0,engine:0,settings:0});
   const [departing,setDeparting]=$.useState(null);
   const [dismiss,setDismiss]=$.useState(false);
   let t = (0, $.useRef)(!1),
@@ -1395,9 +1464,9 @@ function Xy() {
     let Y = _?.quiet === !0;
     Y || v(!0);
     try {
-      const files=pane.current==="tasks";
+      const files=["tasks","history"].includes(pane.current);
       const items=await pl("tasks",{files,refresh:!Y});
-      if(!files && pane.current==="tasks")f(await pl("tasks",{files:true}));
+      if(!files && ["tasks","history"].includes(pane.current))f(await pl("tasks",{files:true}));
       else f(items);
       if(!Y)r("");
     } catch (gt) {
@@ -1449,7 +1518,7 @@ function Xy() {
     }, [m]),
     (0, $.useLayoutEffect)(() => {
       pane.current=a;
-      if(a==="tasks")B({quiet:true});
+      if(["tasks","history"].includes(a))B({quiet:true});
       const stage=N.current,request=X.current;
       const body=stage.querySelector('[data-view="'+a+'"] .single-panel-scroll');
       body.scrollTop=scroll.current[a]||0;
@@ -1510,15 +1579,15 @@ function Xy() {
     scroll.current.tasks=0;
     b("tasks");
   }
-  async function V(allowDuplicateOf) {
+  async function V(allowDuplicateOf, all=false) {
     const request=X.current;
     if (batching) {
-      if (batch.readySelected.length === 0 && !batch.canSubmitCurrent) {
+      if (!all && batch.readySelected.length === 0 && !batch.canSubmitCurrent) {
         const probed = await batch.probeSelected();
         if (probed?.summary) ft(probed.summary, !!probed.failed && !probed.ready);
         return;
       }
-      const result = await batch.submit(h, l);
+      const result = await batch.submit(h, l, {...options.value,all});
       if (result) {
         await B();
         ft(result.summary, !!result.failed);
@@ -1535,10 +1604,10 @@ function Xy() {
               !(await chrome.permissions.request({origins:[link.protocol+"//"+link.hostname+"/*"]})))
             throw Error("截取需要在浏览器内读取原视频，请允许访问该站点。");
         }
-        const options={saveAs:h,threads:l,clip:clipInfo.clip,allowDuplicateOf};
-        const result=S.pair || S.source === "youtube" || S.requiresMux
-          ? await pl("sniff-download",{url:S.url,audioOnly:!!S.audioOnly,...options})
-          : await pl("download",{...S,title:S.name,captured:true,...options});
+        const downloadOptions={saveAs:h,threads:l,clip:clipInfo.clip,allowDuplicateOf,folder:options.value.folder,audioRate:S.audioRate};
+        const result=S.pair || S.source === "youtube" || S.requiresMux || S.hls
+          ? await pl("sniff-download",{url:S.url,audioOnly:!!S.audioOnly,...downloadOptions})
+          : await pl("download",{...S,title:S.name,captured:true,...downloadOptions});
         await B();
         if(result?.duplicate){
           if(result.duplicate.active){ft("相同任务已在传输队列中。");showNewTasks(request);}
@@ -1552,7 +1621,7 @@ function Xy() {
       }
     }
   }
-  let st = c.filter((_) => ["queued", "running", "downloading", "paused"].includes(_.status)).length;
+  let st = (driveCounts?.active||0) + c.filter((_) => ["queued", "running", "downloading", "paused"].includes(_.status)).length;
   return (0, A.jsxs)("aside", {
     className: "single-panel actual-panel",
     "aria-label": "即影独立插件",
@@ -1580,7 +1649,9 @@ function Xy() {
           (0, A.jsx)(V1, { small: !0 }),
           (0, A.jsxs)("div", {
             children: [
-              (0, A.jsx)("span", { className: "single-only", children: "浏览器内运行" }),
+              a !== "settings" && (0,A.jsx)(globalThis.JiyingUpdates.QuickUpdate, {
+                React:$, update, active:st, details:()=>{i(a);b("settings");}
+              }),
               (0, A.jsx)(sn, {
                 icon: "settings",
                 "data-update": update.state.badge || undefined,
@@ -1612,7 +1683,7 @@ function Xy() {
                 "aria-current": a === _ ? "page" : void 0,
                 onClick: () => b(_),
                 children: [
-                  (0, A.jsx)(qt, { name: Y, size: 17 }),
+                  _==="history" ? (0,A.jsx)(ui.Icon,{React:$,name:"history",size:17}) : (0, A.jsx)(qt, { name: Y, size: 17 }),
                   gt,
                   _ === "tasks" && st > 0 && (0, A.jsx)("small", { children: st }),
                 ],
@@ -1627,7 +1698,9 @@ function Xy() {
           className:"parse-content",
           children:[
             (0, A.jsx)(pr, {
-              batch,
+              batch, options, notify:ft, backgroundAll:()=>V(undefined,true),
+              openEngine:text=>{setEngineText(text||"");scroll.current.engine=0;b("engine");},
+              openPan:text=>{setPanText(text||"");scroll.current.pan=0;b("pan");},
               audioOnly: !!S?.audioOnly,
               invalidate: () => {
                 (M(null), setRange(null), r(""));
@@ -1666,7 +1739,7 @@ function Xy() {
                         value: h ? "ask" : "default",
                         onChange: (_) => Sl(_.target.value),
                         children: [
-                          (0, A.jsx)("option", { value: "default", children: "默认目录 / 即影" }),
+                          (0, A.jsx)("option", { value: "default", children: "默认目录 / "+options.value.folder }),
                           (0, A.jsx)("option", { value: "ask", children: "每次选择文件夹\u2026" }),
                         ],
                       }),
@@ -1721,7 +1794,7 @@ function Xy() {
       })),
         renderPage("tasks",(a==="tasks" || departing==="tasks") &&
             (0, A.jsx)(br, {
-              goParse: () => b("download"),
+              driveCounts,viewDrive:()=>{setPanText("");b("pan");},goParse: () => b("download"),
               tasks: c,
               filter,setFilter,query,setQuery,
               loading: s,
@@ -1730,6 +1803,17 @@ function Xy() {
               notify: ft,
             })
         ),
+        renderPage("history",(a==="history" || departing==="history") && (0,A.jsx)(br,{
+          driveCounts,viewDrive:()=>{setPanText("");b("pan");},goParse:()=>b("download"),tasks:c.filter(ui.terminal),filter:historyFilter,setFilter:setHistoryFilter,
+          query:historyQuery,setQuery:setHistoryQuery,loading:s,error:g,refresh:B,notify:ft,history:true
+        })),
+        renderPage("engine",(a==="engine" || departing==="engine") && (0,A.jsx)(ui.Engine,{
+          React:$,text:engineText,back:()=>b("download"),notify:ft,send:pl,preferredQuality:options.value.preferredQuality,
+          showTasks:()=>{B();if(pane.current==="engine"){setFilter("all");setQuery("");scroll.current.tasks=0;b("tasks");}}
+        })),
+        renderPage("pan",(a==="pan" || departing==="pan") && (0,A.jsx)(ui.Drive,{
+          React:$,text:panText,back:()=>b("download"),notify:ft,send:pl
+        })),
         renderPage("settings",(a==="settings" || departing==="settings") &&
             (0, A.jsxs)("section", {
               children: [
@@ -1777,7 +1861,7 @@ function Xy() {
                           value: h ? "ask" : "default",
                           onChange: (_) => Sl(_.target.value),
                           children: [
-                            (0, A.jsx)("option", { value: "default", children: "默认下载目录 / 即影" }),
+                            (0, A.jsx)("option", { value: "default", children: "默认下载目录 / "+options.value.folder }),
                             (0, A.jsx)("option", { value: "ask", children: "每次选择文件夹" }),
                           ],
                         }),
@@ -1822,11 +1906,15 @@ function Xy() {
                   className: "single-setting-section",
                   children: [
                     (0, A.jsx)("h3", { children: "视频画质" }),
+                    (0,A.jsxs)("label",{children:["默认画质",(0,A.jsx)("select",{"aria-label":"单条默认画质",
+                      value:options.value.preferredQuality,onChange:event=>options.change({preferredQuality:Number(event.target.value)}),
+                      children:[0,4320,2160,1440,1080,720,480].map(n=>(0,A.jsx)("option",{value:n,children:n?"优先 "+n+"p":"最高可用画质"},n))})]}),
                     (0, A.jsx)("p", {
-                      children: "默认选择最高可下载画质。完整下载会保留原编码，截取片段时会在本地重新编码视频。",
+                      children: "自动匹配可用档位，批量选片可单独设置。完整下载保留原编码，截取时在本地重新编码。",
                     }),
                   ],
                 }),
+                (0,A.jsx)(ui.Options,{React:$,options,notify:ft}),
                 (0, A.jsx)(globalThis.JiyingUpdates.Section, { React: $, update, active: st }),
               ],
             })
