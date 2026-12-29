@@ -1,4 +1,4 @@
-import { updateCommand } from "./updates.mjs";
+import { updateCommand, syncUpdateBadge } from "./updates.mjs";
 import {existingTask,forgetFile,localFile,reserveTask,withFiles} from "./download-files.mjs";
 import {connectionLimit as te,minParallelBytes} from "./transfer.mjs";
 import {biliCid,biliSources,pairSources,sameBiliTrack} from "./bili-tracks.mjs";
@@ -2185,7 +2185,12 @@ async function recoverQueue() {
 }
 let startup;
 function ready() {
-  return startup ??= recoverQueue().catch(error => { startup = null; throw error; });
+  return startup ??= recoverQueue()
+    .then(() => {
+      // Service Worker 休眠唤醒后同步工具栏更新角标（含已过期的 24 小时稍后提醒恢复）。
+      syncUpdateBadge().catch(() => {});
+    })
+    .catch(error => { startup = null; throw error; });
 }
 
 let refreshing;
@@ -2769,9 +2774,18 @@ chrome.runtime.onStartup.addListener(() => {
   ready().then(Oe).catch(() => {});
   updateCommand("daily", {}).catch(() => {});
 });
-chrome.runtime.onInstalled.addListener(() => { ready().catch(() => {}); });
+chrome.runtime.onInstalled.addListener(() => {
+  ready().catch(() => {});
+  updateCommand("read", {}).catch(() => {});
+});
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === "local" && ["release", "skip", "reminder"].some(key => key in changes)) {
+    syncUpdateBadge().catch(() => {});
+  }
+});
 function Fe(r, e) {
-  (chrome.sidePanel.open({ windowId: r.windowId }).catch(() => {}),
+  (ready().catch(() => {}),
+    chrome.sidePanel.open({ windowId: r.windowId }).catch(() => {}),
     e &&
       /^https?:/.test(e) &&
       (chrome.storage.session

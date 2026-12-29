@@ -135,33 +135,71 @@ export async function resolvePublic(url, provider, resolveHls, request=fetch) {
   throw Error(name+" · "+(problem?.message || "没有可保存的完整视频，建议在原网页播放后读取。"));
 }
 
+// 仅信任 B 站官方图床封面，自动补齐协议相对路径并将 http 升级为 https。
+function safeBiliPoster(value) {
+  if (typeof value !== "string") return "";
+  const raw = value.trim();
+  if (!raw || raw.length > 2048) return "";
+  const normalized = raw.startsWith("//") ? "https:" + raw : raw.replace(/^http:\/\//i, "https://");
+  try {
+    const url = new URL(normalized);
+    if (url.protocol !== "https:" || url.username || url.password || url.port) return "";
+    const host = url.hostname.toLowerCase();
+    return host === "hdslb.com" || host.endsWith(".hdslb.com") || host === "bilibili.com" || host.endsWith(".bilibili.com")
+      ? url.href : "";
+  } catch { return ""; }
+}
+
+function safeDuration(value) {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 && n < 86400 * 7 ? Math.round(n) : 0;
+}
+
 // 保留不同分 P，合集中重复出现的同一集只展示一次。
-export function listBiliParts(info,current) {
+export function listBiliParts(info, current) {
+  if (!info || typeof info !== "object") return { parts: [], truncated: false };
   const result = new Map();
+  const currentPart = Number(current) || 1;
+  const infoId = info.bvid || (info.aid ? "av" + info.aid : "");
+  const fallbackPoster = safeBiliPoster(info.pic) || safeBiliPoster(info.ugc_season?.cover);
   const add = episode => {
-    const id=episode?.bvid || episode?.arc?.bvid || (episode?.aid ? "av"+episode.aid : "");
+    if (!episode || typeof episode !== "object") return;
+    const rawAid = episode.aid || episode.arc?.aid;
+    const id = episode.bvid || episode.arc?.bvid || (rawAid ? "av" + rawAid : "");
     if (!/^(?:BV[A-Za-z0-9]{10}|av\d{1,18})$/.test(id)) return;
-    let pages=episode.pages?.length ? episode.pages : [episode.page || {}];
-    if (id===info.bvid && info.pages?.length>pages.length) pages=info.pages;
+    let pages = episode.pages?.length ? episode.pages : [episode.page || {}];
+    if (id === infoId && info.pages?.length > pages.length) pages = info.pages;
     if (!Array.isArray(pages)) return;
-    for (const [index,page] of pages.entries()) {
-      const part=Number(page?.page ?? index+1);
-      if (!Number.isSafeInteger(part) || part<1 || part>999999) continue;
-      const url="https://www.bilibili.com/video/"+id+"/?p="+part;
+    const epPoster = safeBiliPoster(episode.arc?.pic) || safeBiliPoster(episode.pic) || fallbackPoster;
+    for (const [index, page] of pages.entries()) {
+      const part = Number(page?.page ?? index + 1);
+      if (!Number.isSafeInteger(part) || part < 1 || part > 999999) continue;
+      const url = "https://www.bilibili.com/video/" + id + "/?p=" + part;
       if (result.has(url)) continue;
-      const title=String(episode.title || episode.arc?.title || id).trim();
-      const label=pages.length>1 || part!==1 ? "P"+part+" · "+(page.part || title) : title;
-      result.set(url,{url,title:label.slice(0,150),current:id===info.bvid && current===part});
-      if (result.size>500) break;
+      const title = String(episode.title || episode.arc?.title || id).trim();
+      const label = pages.length > 1 || part !== 1 ? "P" + part + " · " + (page?.part || title) : title;
+      const poster = safeBiliPoster(page?.first_frame) || epPoster;
+      const duration = safeDuration(page?.duration)
+        || (pages.length === 1
+          ? safeDuration(episode.arc?.duration) || safeDuration(episode.duration) || (id === infoId ? safeDuration(info.duration) : 0)
+          : 0);
+      result.set(url, {
+        url,
+        title: label.slice(0, 150),
+        current: id === infoId && currentPart === part,
+        ...(poster ? { poster } : {}),
+        ...(duration > 0 ? { duration } : {})
+      });
+      if (result.size > 500) break;
     }
   };
   for (const section of info.ugc_season?.sections || []) {
     for (const episode of section?.episodes || []) {
       add(episode);
-      if (result.size>500) break;
+      if (result.size > 500) break;
     }
-    if (result.size>500) break;
+    if (result.size > 500) break;
   }
-  if (!result.size || ![...result.values()].some(row=>row.current)) add(info);
-  return {parts:[...result.values()].slice(0,500), truncated:result.size>500};
+  if (!result.size || ![...result.values()].some(row => row.current)) add(info);
+  return { parts: [...result.values()].slice(0, 500), truncated: result.size > 500 };
 }

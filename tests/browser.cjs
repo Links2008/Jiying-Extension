@@ -231,12 +231,12 @@ async function capture(name) {
     console.log("通过 GitHub 在线检查",online.current);
   }
   await tab.evaluate(async()=>chrome.storage.local.set({lastCheck:Date.now(),offline:false,lastTry:Date.now(),
-    release:{version:"0.4.24",notes:["更新下载体验","改进视频处理"],sha256:"3".repeat(64)}}));
+    release:{version:"0.4.25",notes:["更新下载体验","改进视频处理"],sha256:"3".repeat(64)}}));
   await tab.locator("[data-update=true]").waitFor();
   await capture("updates");
   await tab.getByText("稍后提醒",{exact:true}).click();
   await tab.locator("[data-update=true]").waitFor({state:"detached"});
-  await tab.getByText("查看 0.4.24 更新内容").click();
+  await tab.getByText("查看 0.4.25 更新内容").click();
   await tab.getByText("恢复此版本提醒").click();
   await tab.getByText("跳过此版本").click();
   await tab.getByText("已跳过此版本").waitFor();
@@ -244,7 +244,7 @@ async function capture(name) {
   const previous=await toggle.getAttribute("aria-checked");
   await toggle.click();
   await waitFor(async()=>(await toggle.getAttribute("aria-checked"))!==previous,"开关");
-  await tab.getByText("查看 0.4.24 更新内容").click();
+  await tab.getByText("查看 0.4.25 更新内容").click();
   await tab.getByText("恢复此版本提醒").click();
   console.log("通过 模拟新版红点、推迟、跳过、恢复和自动检查开关");
   await assert.rejects(call("download",{url:base+"throttled.mp4",title:"限流.mp4",threads:8}),/限流/);
@@ -255,7 +255,7 @@ async function capture(name) {
   await call("control",{id:slow.id,action:"pause"});
   await task(slow.id,t=>t.status==="paused");
   await waitFor(()=>tab.getByText("下载新版 ZIP").isDisabled(),"任务中禁止更新");
-  await assert.rejects(call("updates",{action:"download",version:"0.4.24"}),/完成或取消/);
+  await assert.rejects(call("updates",{action:"download",version:"0.4.25"}),/完成或取消/);
   await call("control",{id:slow.id,action:"resume"});
   await call("control",{id:slow.id,action:"cancel"});
   await task(slow.id,t=>t.status==="cancelled");
@@ -314,13 +314,16 @@ async function capture(name) {
     el.dispatchEvent(new ClipboardEvent("paste",{clipboardData:data,bubbles:true,cancelable:true}));
   },pasted);
   await tab.locator("form.probe").evaluate(e=>e.requestSubmit());
+  await tab.locator(".jy-deck-chip").getByText(/选片 · 5 条/).waitFor();
+  await tab.locator(".jy-deck-arrow").nth(1).click();
+  await tab.locator(".jy-deck-chip").click();
   await tab.getByText("已选 5 / 5",{exact:true}).waitFor();
   await tab.locator(".jy-entry input").nth(1).uncheck();
-  await tab.locator(".jy-options select").selectOption("1080");
+  await tab.getByRole("button",{name:"完成"}).click();
   await tab.screenshot({path:path.join(qa,"batch.png")});
   const list=tab.locator(".jy-list");
   assert.ok(await list.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
-  await tab.getByText("下载选中项（4）",{exact:true}).click();
+  await tab.getByText("开始下载（4）",{exact:true}).click();
   for (const name of [...new Set(links)].filter(n=>n!=="clip-b.wav")) {
     const job=await getJob(name);
     const expected=name.endsWith("flv")?fs.readFileSync(path.join(qa,"preview.flv")):silence;
@@ -413,11 +416,18 @@ async function capture(name) {
     await tab.locator(".single-tabs button").first().click();
     const before=(await call("tasks")).length;
     await submit("https://www.youtube.com/playlist?list=PL_test123");
+    await tab.locator(".jy-deck-chip").getByText(/选集 · 3 集/).waitFor();
+    await tab.locator(".jy-deck-chip").click();
     await tab.getByText("已选 0 / 3",{exact:true}).waitFor();
     await tab.locator(".jy-entry input").nth(1).check();
     await tab.getByText("已选 1 / 3",{exact:true}).waitFor();
     await tab.getByLabel("搜索批量标题").fill("第一");
     assert.equal(await tab.locator(".jy-entry").count(),1);
+    await tab.getByRole("button",{name:"按序号选"}).click();
+    await tab.getByLabel("输入整批中的序号范围").fill("1-2");
+    await tab.getByRole("button",{name:"仅选这些"}).click();
+    await tab.getByText("已选 2 / 3",{exact:true}).waitFor();
+    await tab.getByRole("button",{name:"完成"}).click();
     await tab.getByText("返回单条",{exact:true}).click();
     await input.fill("https://www.youtube.com/watch?v=ABCDEFGHIJ1&list=PL_test123");
     await tab.getByText("展开播放列表",{exact:true}).click();

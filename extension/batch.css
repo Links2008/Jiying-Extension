@@ -1,30 +1,426 @@
+/* 批量下载主卡与选片弹窗样式：对齐即影桌面端叠放封面与工具栏体系，适配 320-440px 侧栏。 */
 .actual-panel .jy-row {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
-.actual-panel .jy-list,.actual-panel .jy-parts {margin:17px 0 6px;color:var(--text);font-size:13px}
-.actual-panel :is(.jy-list,.jy-parts) button {font-size:12px;color:var(--accent);background:transparent;cursor:pointer;border:none;padding:5px 0;line-height:18px}
-.actual-panel :is(.jy-list,.jy-parts) button:disabled {opacity:.55;cursor:default}
-.actual-panel .jy-count {margin:5px 0;font-size:12px;color:var(--secondary)}
-.actual-panel .jy-options {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.12fr);gap:8px}
-.actual-panel :is(.jy-list,.jy-parts) :is(select,input[type=search]) {
-  font-size:12px;min-width:0;width:100%;max-width:100%;height:35px;padding:5px 8px;background-color:var(--frost);
-  color:var(--text);border:1px solid var(--edge);border-radius:8px;text-overflow:ellipsis
+.actual-panel .jy-list,.actual-panel .jy-parts {margin:14px 0 6px;color:var(--text);font-size:13px}
+.actual-panel :is(.jy-list,.jy-parts) .jy-link-btn,
+.actual-panel .jy-parts button {font-size:12px;color:var(--accent);background:transparent;cursor:pointer;border:none;padding:4px 0;line-height:18px}
+.actual-panel :is(.jy-list,.jy-parts) button:disabled {opacity:.52;cursor:default}
+
+/* 批量主卡容器（对应桌面端 BatchCard） */
+.actual-panel .jy-batch-card {
+  padding:12px 13px;
+  border-radius:12px;
+  background:var(--frost);
+  border:1px solid var(--edge);
 }
-.actual-panel :is(.jy-list,.jy-parts) option {background-color:var(--surface);color:var(--text)}
-.actual-panel .jy-hint {font-size:11.5px;line-height:1.6;color:var(--secondary);margin-top:10px;overflow-wrap:anywhere}
-.actual-panel .jy-entries {margin-top:10px;border-top:1px solid var(--line)}
-.actual-panel .jy-entry {display:flex;align-items:center;gap:11px;min-height:54px;padding:9px 3px;cursor:pointer;border-bottom:1px solid var(--line)}
+.actual-panel .jy-batch-head {margin-bottom:8px}
+.actual-panel .jy-batch-head strong {font-size:13.5px;font-weight:600}
+
+/* 叠放封面翻片区（对应桌面端 BatchDeck，收敛尺寸并保持首中末均视觉居中） */
+.actual-panel .jy-deck-frame {
+  position:relative;
+  padding:2px 16px 8px;
+  margin:0 0 8px;
+  user-select:none;
+}
+.actual-panel .jy-deck {
+  position:relative;
+  z-index:1;
+  isolation:isolate;
+  width:100%;
+  max-width:212px;
+  margin:0 auto;
+  aspect-ratio:16/9;
+  outline:none;
+  --drag-x:0px;
+  --drag-p:0;
+  --drag-abs:0;
+  --drag-next:0;
+  --drag-prev:0;
+}
+.actual-panel .jy-deck:focus-visible .jy-photo-front {outline:2px solid var(--accent);outline-offset:2px}
+.actual-panel .jy-deck-stage {
+  position:relative;
+  width:100%;
+  height:100%;
+  cursor:grab;
+  touch-action:pan-y;
+}
+.actual-panel .jy-deck[data-dragging=true] .jy-deck-stage {cursor:grabbing}
+.actual-panel .jy-photo {
+  position:absolute;
+  inset:0;
+  border-radius:10px;
+  overflow:hidden;
+  background:#1f3850;
+  border:1px solid rgba(255,255,255,.16);
+  box-shadow:0 8px 20px rgba(10,16,30,.16);
+  transform-origin:center center;
+  backface-visibility:hidden;
+  transition:transform .28s cubic-bezier(.22,1.16,.36,1),opacity .22s ease;
+}
+.actual-panel .jy-deck[data-dragging=true] .jy-photo {
+  transition:none!important;
+  will-change:transform,opacity;
+}
+.actual-panel .jy-deck[data-dragging=true] .jy-deck-arrows {opacity:0!important;pointer-events:none}
+.actual-panel .jy-deck[data-dragging=true] .jy-deck-chip {
+  opacity:calc(1 - var(--drag-abs,0) * .72);
+  pointer-events:none;
+}
+.actual-panel .jy-cover-media {
+  position:relative;width:100%;height:100%;
+  background:linear-gradient(135deg,#315877,#162c44);
+}
+.actual-panel .jy-cover-placeholder {position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none}
+.actual-panel .jy-cover-media img {
+  position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;
+  opacity:0;transition:opacity .16s ease-out;
+}
+.actual-panel .jy-cover-media img[data-loaded=true] {opacity:1}
+
+/* 主图与后层双层跟手物理联动（纯合成 transform / opacity，零布局抖动） */
+.actual-panel .jy-photo-front {
+  z-index:3;
+  --front-base-x:0px;
+  transform:translate3d(calc(var(--front-base-x) + var(--drag-x,0px)),calc(var(--drag-abs,0) * -2px),0)
+    rotate(calc(var(--drag-p,0) * 4.5deg))
+    scale(calc(1 - var(--drag-abs,0) * .022));
+}
+.actual-panel .jy-photo-mid {
+  z-index:2;
+  opacity:calc(.92 + var(--mid-pull,0) * .08);
+  pointer-events:none;
+}
+.actual-panel .jy-photo-back {
+  z-index:1;
+  opacity:calc(.76 + var(--back-pull,0) * .22);
+  pointer-events:none;
+}
+
+/* 首条右露、末条左露、中间左右分列，拖拽时对应方向的后层同步回正抬升 */
+.actual-panel .jy-deck-frame[data-pos=first] .jy-photo-front {--front-base-x:-5px}
+.actual-panel .jy-deck-frame[data-pos=first] .jy-photo-mid {
+  --mid-pull:var(--drag-next,0);
+  transform:translate3d(calc(11px - var(--drag-next,0) * 9px + var(--drag-prev,0) * 3px),calc(var(--drag-next,0) * -2px),0)
+    scale(calc(.92 + var(--drag-next,0) * .055))
+    rotate(calc(3.8deg - var(--drag-next,0) * 2.8deg));
+}
+.actual-panel .jy-deck-frame[data-pos=first] .jy-photo-back {
+  --back-pull:var(--drag-next,0);
+  transform:translate3d(calc(21px - var(--drag-next,0) * 8px + var(--drag-prev,0) * 3px),calc(var(--drag-next,0) * -1px),0)
+    scale(calc(.85 + var(--drag-next,0) * .045))
+    rotate(calc(7deg - var(--drag-next,0) * 2.2deg));
+}
+
+.actual-panel .jy-deck-frame[data-pos=last] .jy-photo-front {--front-base-x:5px}
+.actual-panel .jy-deck-frame[data-pos=last] .jy-photo-mid {
+  --mid-pull:var(--drag-prev,0);
+  transform:translate3d(calc(-11px + var(--drag-prev,0) * 9px - var(--drag-next,0) * 3px),calc(var(--drag-prev,0) * -2px),0)
+    scale(calc(.92 + var(--drag-prev,0) * .055))
+    rotate(calc(-3.8deg + var(--drag-prev,0) * 2.8deg));
+}
+.actual-panel .jy-deck-frame[data-pos=last] .jy-photo-back {
+  --back-pull:var(--drag-prev,0);
+  transform:translate3d(calc(-21px + var(--drag-prev,0) * 8px - var(--drag-next,0) * 3px),calc(var(--drag-prev,0) * -1px),0)
+    scale(calc(.85 + var(--drag-prev,0) * .045))
+    rotate(calc(-7deg + var(--drag-prev,0) * 2.2deg));
+}
+
+.actual-panel .jy-deck-frame[data-pos=middle] .jy-photo-mid {
+  --mid-pull:var(--drag-next,0);
+  transform:translate3d(calc(15px - var(--drag-next,0) * 11px + var(--drag-prev,0) * 4px),calc(var(--drag-next,0) * -2px),0)
+    scale(calc(.91 + var(--drag-next,0) * .065 - var(--drag-prev,0) * .015))
+    rotate(calc(4deg - var(--drag-next,0) * 3deg + var(--drag-prev,0) * .8deg));
+}
+.actual-panel .jy-deck-frame[data-pos=middle] .jy-photo-back {
+  --back-pull:var(--drag-prev,0);
+  transform:translate3d(calc(-15px + var(--drag-prev,0) * 11px - var(--drag-next,0) * 4px),calc(var(--drag-prev,0) * -2px),0)
+    scale(calc(.91 + var(--drag-prev,0) * .065 - var(--drag-next,0) * .015))
+    rotate(calc(-4deg + var(--drag-prev,0) * 3deg - var(--drag-next,0) * .8deg));
+}
+
+.actual-panel .jy-photo-badge {
+  position:absolute;top:8px;right:8px;
+  padding:2px 8px;border-radius:999px;
+  font-size:10.5px;font-weight:600;color:#fff;
+  background:rgba(12,16,23,.72);backdrop-filter:blur(6px);
+  border:1px solid rgba(255,255,255,.22);
+}
+
+/* 悬停翻页箭头（对齐桌面端 BatchPageArrow） */
+.actual-panel .jy-deck-arrows {
+  position:absolute;inset:0;z-index:4;
+  display:flex;align-items:center;justify-content:space-between;
+  padding:0 8px;pointer-events:none;
+  opacity:0;transition:opacity .16s ease;
+}
+.actual-panel .jy-deck:hover .jy-deck-arrows,
+.actual-panel .jy-deck:focus-within .jy-deck-arrows {opacity:1}
+.actual-panel .jy-deck-arrow {
+  pointer-events:auto;
+  width:28px;height:28px;border-radius:14px;
+  display:grid;place-items:center;
+  background:rgba(12,16,23,.62);
+  border:1px solid rgba(255,255,255,.22);
+  color:#fff;font-size:18px;line-height:1;padding:0 0 2px;
+  cursor:pointer;transition:background-color .14s ease,transform .12s ease;
+}
+.actual-panel .jy-deck-arrow:hover {background:rgba(12,16,23,.84)}
+.actual-panel .jy-deck-arrow:active {transform:scale(.93)}
+
+/* 左下角选片/选集胶囊（直接锚定在封面左下角，零 transform 定位避免 :active 位移冲突） */
+.actual-panel .jy-deck-chip {
+  position:absolute;left:8px;bottom:6px;z-index:10;
+  display:inline-flex;align-items:center;gap:3px;
+  padding:4px 10px 4px 11px;border-radius:999px;
+  font-size:11.5px;font-weight:600;line-height:18px;
+  color:#fff;background:rgba(16,21,32,.78);
+  border:1px solid rgba(255,255,255,.24);
+  backdrop-filter:blur(8px);
+  box-shadow:0 4px 12px rgba(0,0,0,.2);
+  cursor:pointer;transition:background-color .14s ease,opacity .14s ease,transform .12s ease;
+}
+.actual-panel .jy-deck-chip:hover:not(:disabled) {background:rgba(16,21,32,.92)}
+.actual-panel .jy-chip-chevron {width:12px;height:12px;flex:none;display:block}
+
+/* 当前条详情与独立画质区 */
+.actual-panel .jy-batch-detail {min-width:0}
+.actual-panel .jy-batch-title {
+  font-size:14px;font-weight:600;line-height:1.45;
+  overflow:hidden;white-space:nowrap;text-overflow:ellipsis;
+  color:var(--text);margin:0;
+}
+.actual-panel .jy-batch-meta {
+  font-size:11.5px;color:var(--secondary);
+  margin:2px 0 8px;
+  overflow:hidden;white-space:nowrap;text-overflow:ellipsis;
+  font-variant-numeric:tabular-nums;
+}
+.actual-panel .jy-quality-head {margin-bottom:5px;min-height:20px}
+.actual-panel .jy-quality-label {
+  display:flex;align-items:center;gap:8px;min-width:0;
+  font-size:12px;font-weight:600;color:var(--text);
+}
+.actual-panel .jy-quality-info {
+  font-size:11px;font-weight:400;color:var(--secondary);
+  overflow:hidden;white-space:nowrap;text-overflow:ellipsis;
+  font-variant-numeric:tabular-nums;
+}
+.actual-panel .jy-quality-select,
+.actual-panel .jy-parts select,
+.actual-panel .jy-picker :is(select,input[type=text]) {
+  font-size:12px;min-width:0;width:100%;max-width:100%;height:34px;min-height:34px;
+  padding:4px 8px;background-color:var(--surface);color:var(--text);
+  border:1px solid var(--edge);border-radius:8px;text-overflow:ellipsis;
+}
+.actual-panel :is(.jy-list,.jy-parts,.jy-picker) option {background-color:var(--surface);color:var(--text)}
+.actual-panel .jy-current-notice {
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  min-height:34px;padding:4px 10px;border-radius:8px;
+  background:var(--surface-soft);border:1px solid var(--line);
+  font-size:12px;color:var(--secondary);
+}
+.actual-panel .jy-current-notice>span {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* 卡片底部当前条勾选与批次操作栏 */
+.actual-panel .jy-batch-bar {
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  margin-top:10px;padding-top:9px;
+  border-top:1px solid var(--line);
+}
+.actual-panel .jy-include-check {
+  display:inline-flex;align-items:center;gap:8px;
+  font-size:12.5px;font-weight:500;color:var(--text);cursor:pointer;
+}
+.actual-panel .jy-include-check[data-disabled=true] {opacity:.58;cursor:default}
+.actual-panel .jy-include-check input[type=checkbox] {width:15px;height:15px;margin:0;accent-color:var(--action)}
+.actual-panel .jy-pill-btn {
+  flex:none;height:30px;padding:0 11px;border-radius:7px;
+  font-size:12px;font-weight:500;line-height:1;
+  color:var(--text);background:var(--surface);
+  border:1px solid var(--edge);cursor:pointer;white-space:nowrap;
+  transition:background-color .14s ease,border-color .14s ease;
+}
+.actual-panel .jy-pill-btn:hover:not(:disabled) {background:var(--tint);border-color:var(--accent);color:var(--accent)}
+.actual-panel .jy-pill-btn.primary-soft {background:var(--tint);border-color:var(--accent);color:var(--accent)}
+.actual-panel .jy-batch-summary {
+  margin-top:8px;font-size:11.5px;line-height:1.5;color:var(--secondary);
+  font-variant-numeric:tabular-nums;overflow-wrap:anywhere;
+}
+.actual-panel .jy-batch-notice {
+  margin-top:6px;padding:6px 9px;border-radius:7px;
+  font-size:11.5px;line-height:1.5;color:var(--accent);
+  background:var(--tint);
+}
+.actual-panel .jy-fail {color:light-dark(#b03526,#ffa899)}
+.actual-panel .jy-hint {font-size:11.5px;line-height:1.6;color:var(--secondary);margin-top:8px;overflow-wrap:anywhere}
+.actual-panel .jy-playlist-title {overflow-wrap:anywhere;font-size:12px;line-height:1.6;margin-top:10px;padding-top:8px;border-top:1px solid var(--line)}
+
+/* 选片 / 选集弹窗（对应桌面端 BatchPicker，适配侧边栏） */
+.actual-panel .jy-picker-backdrop {
+  position:fixed;inset:0;z-index:45;
+  display:flex;align-items:center;justify-content:center;
+  padding:12px;
+}
+.actual-panel .jy-picker-backdrop::before {
+  content:"";position:absolute;inset:0;
+  background:rgba(8,12,20,.56);
+  pointer-events:none;
+}
+.actual-panel .jy-picker-backdrop[data-state=closing] {pointer-events:none}
+.actual-panel .jy-picker {
+  position:relative;z-index:1;
+  width:100%;max-width:420px;max-height:calc(100dvh - 24px);
+  display:flex;flex-direction:column;min-height:0;
+  border-radius:14px;padding:14px;
+  background:var(--surface);border:1px solid var(--strong-line);
+  box-shadow:0 18px 48px rgba(8,12,22,.32);
+  color:var(--text);
+}
+.actual-panel .jy-picker-head {
+  display:flex;align-items:flex-start;justify-content:space-between;gap:10px;
+  margin-bottom:10px;flex:none;
+}
+.actual-panel .jy-picker-head strong {display:block;font-size:15px;font-weight:650;line-height:1.3}
+.actual-panel .jy-picker-head small {display:block;font-size:11px;color:var(--secondary);margin-top:2px}
+.actual-panel .jy-picker-done {
+  flex:none;height:32px;padding:0 14px;border-radius:8px;
+  background:var(--action);color:#fff;font-size:12px;font-weight:600;
+  cursor:pointer;
+}
+.actual-panel .jy-picker-done:hover {background:var(--action-hover)}
+.actual-panel .jy-picker-tools {display:grid;gap:8px;margin-bottom:8px;flex:none}
+.actual-panel .jy-picker-select-row {
+  display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;
+}
+.actual-panel .jy-select-all {
+  display:inline-flex;align-items:center;gap:8px;
+  font-size:12px;font-weight:500;color:var(--text);cursor:pointer;
+  font-variant-numeric:tabular-nums;
+}
+.actual-panel .jy-select-all input {width:15px;height:15px;margin:0;accent-color:var(--action)}
+.actual-panel .jy-picker-actions {display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.actual-panel .jy-range-panel {
+  display:grid;gap:7px;padding:9px;border-radius:9px;
+  background:var(--surface-soft);border:1px solid var(--line);
+  transform-origin:top center;
+}
+.actual-panel .jy-range-panel[data-state=closing] {pointer-events:none}
+.actual-panel .jy-range-btns {display:flex;justify-content:flex-end;gap:6px}
+.actual-panel .jy-range-error {font-size:11px;line-height:1.45}
+.actual-panel .jy-picker-filter-row {
+  display:grid;grid-template-columns:minmax(0,1fr) 118px 94px;gap:6px;
+}
+.actual-panel .jy-picker-filter-row select {padding:4px 20px 4px 8px}
+.actual-panel .jy-search-box {
+  display:flex;align-items:center;gap:2px;min-width:0;
+  height:34px;padding:0 4px 0 9px;
+  background-color:var(--surface);border:1px solid var(--edge);border-radius:8px;
+}
+.actual-panel .jy-search-box:focus-within {border-color:var(--accent);box-shadow:0 0 0 2px var(--tint)}
+.actual-panel .jy-search-box input {
+  flex:1;min-width:0;width:100%;height:100%;min-height:0;padding:0;
+  font-size:12px;border:0;background:transparent;color:var(--text);outline:none;box-shadow:none;
+  appearance:none;-webkit-appearance:none;
+}
+.actual-panel .jy-search-box input:focus-visible {outline:none}
+.actual-panel .jy-search-box input::-webkit-search-cancel-button {-webkit-appearance:none;appearance:none;display:none}
+.actual-panel .jy-search-clear {
+  flex:none;width:22px;height:22px;border-radius:50%;
+  color:var(--secondary);font-size:14px;line-height:1;
+  display:grid;place-items:center;cursor:pointer;padding:0;
+}
+.actual-panel .jy-search-clear:hover {background:var(--surface-hover);color:var(--text)}
+.actual-panel .jy-quality-menu-wrap {position:relative;min-width:0}
+.actual-panel .jy-menu-trigger {
+  width:100%;height:34px;display:inline-flex;align-items:center;justify-content:center;gap:4px;
+  padding:0 8px;
+}
+.actual-panel .jy-quality-menu {
+  position:absolute;right:0;top:calc(100% + 4px);z-index:30;min-width:170px;
+  max-width:min(224px,calc(100vw - 40px));
+  max-height:220px;overflow-y:auto;
+  padding:4px;border-radius:10px;
+  background:var(--surface);border:1px solid var(--strong-line);
+  box-shadow:0 12px 30px rgba(8,12,24,.28);
+  display:grid;gap:2px;
+  transform-origin:top right;
+}
+.actual-panel .jy-quality-menu[data-state=closing] {pointer-events:none}
+.actual-panel .jy-quality-menu button {
+  width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;
+  text-align:left;padding:7px 10px;border-radius:6px;
+  font-size:12px;color:var(--text);background:transparent;border:0;cursor:pointer;white-space:nowrap;
+}
+.actual-panel .jy-quality-menu button:hover,
+.actual-panel .jy-quality-menu button:focus-visible {background:var(--tint);color:var(--accent);outline:none}
+.actual-panel .jy-quality-menu button[data-empty=true] {color:var(--secondary)}
+.actual-panel .jy-quality-menu .jy-menu-count {
+  font-size:11px;color:var(--secondary);font-variant-numeric:tabular-nums;
+}
+.actual-panel .jy-quality-menu button:hover .jy-menu-count,
+.actual-panel .jy-quality-menu button:focus-visible .jy-menu-count {color:var(--accent)}
+
+/* 失败项快捷处理条 */
+.actual-panel .jy-failed-bar {
+  display:flex;align-items:center;justify-content:space-between;gap:6px 8px;flex-wrap:wrap;
+  padding:6px 9px;border-radius:8px;
+  background:light-dark(rgba(176,53,38,.08),rgba(255,168,153,.11));
+  border:1px solid light-dark(rgba(176,53,38,.22),rgba(255,168,153,.24));
+  font-size:11.5px;line-height:1.4;
+}
+.actual-panel .jy-failed-actions {display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
+.actual-panel .jy-failed-bar .jy-pill-btn {height:26px;padding:0 9px;font-size:11px}
+
+.actual-panel .jy-hidden-note {
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  padding:6px 9px;border-radius:8px;
+  background:var(--tint);font-size:11px;line-height:1.45;color:var(--text);
+}
+.actual-panel .jy-hidden-note>span {flex:1;min-width:0}
+.actual-panel .jy-hidden-note .jy-pill-btn {height:26px;padding:0 9px;font-size:11px}
+.actual-panel .jy-picker-list {
+  flex:1;min-height:140px;max-height:360px;overflow:auto;
+  border-top:1px solid var(--line);
+  scrollbar-width:thin;scrollbar-color:var(--strong-line) transparent;
+}
+.actual-panel .jy-picker-empty {
+  padding:28px 10px;text-align:center;color:var(--secondary);font-size:12px;
+  display:grid;justify-items:center;gap:10px;
+}
+.actual-panel .jy-entry {
+  display:flex;align-items:center;gap:8px;
+  min-height:42px;padding:4px 6px;border-radius:8px;
+  border-bottom:1px solid var(--line);
+}
+.actual-panel .jy-entry[data-current=true] {background:var(--tint)}
+.actual-panel .jy-entry:hover {background:var(--surface-soft)}
+.actual-panel .jy-entry[data-current=true]:hover {background:var(--tint)}
 .actual-panel .jy-entry input[type=checkbox] {flex:0 0 15px;width:15px;height:15px;accent-color:var(--action);margin:0}
-.actual-panel .jy-entry>span {display:grid;gap:3px;min-width:0}
-.actual-panel .jy-entry strong {font-size:12px;line-height:1.5;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:550}
-.actual-panel .jy-entry small {color:var(--secondary);font-size:11px;line-height:1.5;overflow-wrap:anywhere}
-.actual-panel .jy-entry[data-added=true] small {color:var(--accent)}
-.actual-panel .jy-entry .jy-fail {color:light-dark(#b03526,#ffa899)}
+.actual-panel .jy-entry-jump {
+  flex:1;min-width:0;display:grid;grid-template-columns:22px minmax(0,1fr) auto;
+  align-items:center;gap:7px;text-align:left;padding:6px 2px;
+  background:transparent;border:0;color:inherit;cursor:pointer;
+}
+.actual-panel .jy-entry-idx {
+  font-style:normal;font-size:11px;color:var(--secondary);
+  font-family:ui-monospace,Consolas,monospace;font-variant-numeric:tabular-nums;
+}
+.actual-panel .jy-entry-jump strong {
+  font-size:12px;font-weight:550;line-height:1.4;
+  overflow:hidden;white-space:nowrap;text-overflow:ellipsis;
+}
+.actual-panel .jy-entry-jump small {
+  font-size:11px;color:var(--secondary);white-space:nowrap;
+  max-width:96px;overflow:hidden;text-overflow:ellipsis;
+}
+.actual-panel .jy-entry[data-added=true] .jy-entry-jump small {color:var(--accent)}
+.actual-panel .jy-entry:has(input:focus-visible) {outline:2px solid var(--accent);outline-offset:1px}
+
+/* 单条选集与片段截取区 */
 .actual-panel .jy-parts select {margin-top:6px}
 .actual-panel .jy-parts+.media-details {margin-top:13px}
 .actual-panel .jy-parts .jy-row strong {font-size:12px}
-.actual-panel .jy-list .jy-row strong {font-size:14px}
-.actual-panel .jy-playlist-title {overflow-wrap:anywhere;font-size:12px;line-height:1.6;padding:4px 0}
-.actual-panel .jy-list .jy-entry button {flex:none;margin-left:auto;padding:7px 2px}
-.actual-panel .jy-entry:has(input:focus-visible) {outline:2px solid var(--accent);outline-offset:1px}
 .actual-panel .jy-audio-only {display:flex;align-items:center;gap:9px;padding:8px 0 12px;font-size:12px;cursor:pointer;color:var(--text)}
 .actual-panel .jy-audio-only input {accent-color:var(--action);width:15px;height:15px;margin:0}
 .actual-panel .jy-clip {padding:8px 0 16px;margin-top:10px;border-top:1px solid var(--line)}
@@ -34,3 +430,92 @@
 .actual-panel .jy-times input {box-sizing:border-box;display:block;width:100%;padding:8px 10px;margin-top:5px;background:var(--frost);font-size:14px;font-variant-numeric:tabular-nums;color:var(--text);border:1px solid var(--edge);border-radius:8px}
 .actual-panel .jy-times input:focus {outline:2px solid var(--accent);outline-offset:1px}
 .actual-panel .jy-clip .jy-hint {margin:6px 0 0}
+
+/* 翻片、首次扇开、选片弹窗与展开面板纯合成动效（严格遵守减少动态效果与键盘导航瞬切规则） */
+@media (prefers-reduced-motion:no-preference) {
+  :root:not([data-input=keyboard]) .actual-panel .jy-photo-front[data-flip=next] {animation:jy-flip-next .24s cubic-bezier(.22,1,.36,1)}
+  :root:not([data-input=keyboard]) .actual-panel .jy-photo-front[data-flip=prev] {animation:jy-flip-prev .24s cubic-bezier(.22,1,.36,1)}
+  :root:not([data-input=keyboard]) .actual-panel .jy-deck-frame .jy-photo-mid,
+  :root:not([data-input=keyboard]) .actual-panel .jy-deck-frame .jy-photo-back {animation:jy-deck-spread .36s cubic-bezier(.24,.12,.18,1.08)}
+
+  :root:not([data-input=keyboard]) .actual-panel .jy-picker-backdrop[data-state=open]::before {animation:jy-backdrop-in .15s ease-out both}
+  :root:not([data-input=keyboard]) .actual-panel .jy-picker-backdrop[data-state=closing]::before {animation:jy-backdrop-out .12s ease-in both}
+  :root:not([data-input=keyboard]) .actual-panel .jy-picker[data-state=open] {animation:jy-picker-in .17s cubic-bezier(.22,1,.36,1) both}
+  :root:not([data-input=keyboard]) .actual-panel .jy-picker[data-state=closing] {animation:jy-picker-out .12s ease-in both}
+
+  :root:not([data-input=keyboard]) .actual-panel .jy-range-panel[data-state=open] {animation:jy-pop-in .15s cubic-bezier(.22,1,.36,1) both}
+  :root:not([data-input=keyboard]) .actual-panel .jy-quality-menu[data-state=open] {animation:jy-menu-in .13s cubic-bezier(.22,1,.36,1) both}
+  :root:not([data-input=keyboard]) .actual-panel .jy-quality-menu[data-state=closing] {animation:jy-menu-out .09s ease-in both}
+}
+@keyframes jy-deck-spread {
+  from {opacity:.2;transform:translate3d(0,0,0) scale(.94) rotate(0deg)}
+}
+@keyframes jy-flip-next {
+  from {opacity:.76;transform:translate3d(calc(var(--front-base-x,0px) + 16px),0,0) scale(.965) rotate(1.6deg)}
+  to {opacity:1}
+}
+@keyframes jy-flip-prev {
+  from {opacity:.76;transform:translate3d(calc(var(--front-base-x,0px) - 16px),0,0) scale(.965) rotate(-1.6deg)}
+  to {opacity:1}
+}
+@keyframes jy-backdrop-in {
+  from {opacity:0}
+  to {opacity:1}
+}
+@keyframes jy-backdrop-out {
+  from {opacity:1}
+  to {opacity:0}
+}
+@keyframes jy-picker-in {
+  from {transform:translate3d(0,8px,0) scale(.984)}
+  to {transform:translate3d(0,0,0) scale(1)}
+}
+@keyframes jy-picker-out {
+  from {opacity:1;transform:translate3d(0,0,0) scale(1)}
+  to {opacity:0;transform:translate3d(0,6px,0) scale(.985)}
+}
+@keyframes jy-pop-in {
+  from {opacity:.92;transform:translate3d(0,-4px,0) scale(.988)}
+  to {opacity:1;transform:translate3d(0,0,0) scale(1)}
+}
+@keyframes jy-menu-in {
+  from {transform:translate3d(0,-4px,0) scale(.97)}
+  to {transform:translate3d(0,0,0) scale(1)}
+}
+@keyframes jy-menu-out {
+  from {opacity:1;transform:translate3d(0,0,0) scale(1)}
+  to {opacity:0;transform:translate3d(0,-3px,0) scale(.97)}
+}
+@media (max-width:400px) {
+  .actual-panel .jy-picker-filter-row {grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .actual-panel .jy-picker-filter-row .jy-search-box {grid-column:1 / -1}
+}
+@media (max-width:355px) {
+  .actual-panel .jy-deck-frame {padding-inline:12px}
+  .actual-panel .jy-deck {max-width:188px}
+  .actual-panel .jy-deck-frame[data-pos=first] .jy-photo-mid {
+    transform:translate3d(calc(9px - var(--drag-next,0) * 7px + var(--drag-prev,0) * 2px),calc(var(--drag-next,0) * -2px),0)
+      scale(calc(.92 + var(--drag-next,0) * .05))
+      rotate(calc(3.4deg - var(--drag-next,0) * 2.4deg));
+  }
+  .actual-panel .jy-deck-frame[data-pos=first] .jy-photo-back {
+    transform:translate3d(calc(17px - var(--drag-next,0) * 6px + var(--drag-prev,0) * 2px),calc(var(--drag-next,0) * -1px),0)
+      scale(calc(.85 + var(--drag-next,0) * .04))
+      rotate(calc(6.4deg - var(--drag-next,0) * 2deg));
+  }
+  .actual-panel .jy-deck-frame[data-pos=last] .jy-photo-mid {
+    transform:translate3d(calc(-9px + var(--drag-prev,0) * 7px - var(--drag-next,0) * 2px),calc(var(--drag-prev,0) * -2px),0)
+      scale(calc(.92 + var(--drag-prev,0) * .05))
+      rotate(calc(-3.4deg + var(--drag-prev,0) * 2.4deg));
+  }
+  .actual-panel .jy-deck-frame[data-pos=last] .jy-photo-back {
+    transform:translate3d(calc(-17px + var(--drag-prev,0) * 6px - var(--drag-next,0) * 2px),calc(var(--drag-prev,0) * -1px),0)
+      scale(calc(.85 + var(--drag-prev,0) * .04))
+      rotate(calc(-6.4deg + var(--drag-prev,0) * 2deg));
+  }
+  .actual-panel .jy-hidden-note {flex-wrap:wrap}
+}
+@media (prefers-reduced-motion:reduce) {
+  .actual-panel :is(.jy-photo,.jy-deck-arrows,.jy-deck-arrow,.jy-deck-chip,.jy-picker-backdrop::before,.jy-picker,.jy-range-panel,.jy-quality-menu) {transition:none!important;animation:none!important}
+}
+:root[data-input=keyboard] .actual-panel :is(.jy-photo,.jy-picker-backdrop::before,.jy-picker,.jy-range-panel,.jy-quality-menu) {transition:none!important;animation:none!important}

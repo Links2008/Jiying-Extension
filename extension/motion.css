@@ -21,7 +21,11 @@
   user-select: none;
 }
 .actual-panel .panel-page[data-active=true] { z-index: 1; }
-:root .actual-panel .panel-page .single-panel-scroll { view-transition-name: none; }
+:root .actual-panel .panel-page .single-panel-scroll {
+  view-transition-name: none;
+  scrollbar-gutter: stable;
+  overscroll-behavior-y: contain;
+}
 .actual-panel .parse-content { position: relative; }
 .actual-panel :is(.media-details,.save-bytes) { animation: none; }
 .actual-panel .progress-track:not(.is-indeterminate)>i { transition: none; }
@@ -34,12 +38,18 @@
     transition: transform 250ms var(--jy-nav-curve, cubic-bezier(.22,1,.36,1));
   }
   .actual-panel .media-thumbnail>img { transition: opacity 185ms cubic-bezier(.23,1,.32,1); }
+  .actual-panel .icon[data-icon="loader-2"] {
+    animation: jy-spin 0.85s linear infinite;
+  }
   .actual-panel .single-notice {
     animation: jy-notice-in 240ms cubic-bezier(.23,1,.32,1) both;
   }
   .actual-panel .single-notice[data-dismiss=true] {
     animation: jy-notice-out 150ms linear both;
   }
+}
+@keyframes jy-spin {
+  to { transform: rotate(360deg); }
 }
 @keyframes jy-notice-in {
   from { transform: translateY(14px); opacity: 0; }

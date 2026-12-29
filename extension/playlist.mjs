@@ -13,6 +13,45 @@ export function playlistId(value) {
 function textOf(value) {
   return String(value?.simpleText || value?.content || value?.runs?.map?.(run=>run.text).join("") || "").trim().slice(0,180);
 }
+// 仅信任 YouTube 官方缩略图域名，防止外域图片混入。
+function safeYoutubePoster(list) {
+  if (!Array.isArray(list) || !list.length) return "";
+  const ordered = [...list].filter(item => typeof item?.url === "string" && item.url.trim());
+  if (!ordered.length) return "";
+  const preferred = ordered.find(item => Number(item.width) >= 320 && Number(item.width) <= 640) || ordered.at(-1);
+  const raw = preferred.url.trim().startsWith("//") ? "https:" + preferred.url.trim() : preferred.url.trim();
+  if (raw.length > 2048) return "";
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== "https:" || url.username || url.password || url.port) return "";
+    const host = url.hostname.toLowerCase();
+    return host === "ytimg.com" || host.endsWith(".ytimg.com") || host.endsWith(".ggpht.com") ? url.href : "";
+  } catch { return ""; }
+}
+// 安全解析秒数或形如 4:05 / 1:02:03 的时长文案。
+function parseDurationSeconds(rawSeconds, text) {
+  const direct = Number(rawSeconds);
+  if (Number.isFinite(direct) && direct > 0 && direct < 86400 * 7) return Math.round(direct);
+  const match = /^\s*(\d{1,3}):([0-5]\d)(?::([0-5]\d))?\s*$/.exec(String(text || ""));
+  if (!match) return 0;
+  const total = match[3] !== undefined
+    ? Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3])
+    : Number(match[1]) * 60 + Number(match[2]);
+  return Number.isFinite(total) && total > 0 && total < 86400 * 7 ? total : 0;
+}
+function modernDurationText(modern) {
+  const overlays = modern?.contentImage?.thumbnailViewModel?.overlays;
+  if (!Array.isArray(overlays)) return "";
+  for (const overlay of overlays) {
+    const badges = overlay?.thumbnailOverlayBadgeViewModel?.thumbnailBadges;
+    if (!Array.isArray(badges)) continue;
+    for (const badge of badges) {
+      const text = badge?.thumbnailBadgeViewModel?.text;
+      if (typeof text === "string" && /\d:\d\d/.test(text)) return text;
+    }
+  }
+  return "";
+}
 function group(data) {
   const rows=list=>Array.isArray(list)&&list.some(item=>item?.playlistVideoRenderer||item?.lockupViewModel);
   const tabs=data.contents?.twoColumnBrowseResultsRenderer?.tabs || data.contents?.singleColumnBrowseResultsRenderer?.tabs || [];
@@ -54,7 +93,9 @@ export function parseRows(data,id) {
     const name=textOf(old?.title || modern?.metadata?.lockupMetadataViewModel?.title);
     if (old?.isPlayable===false || !/^[\w-]{11}$/.test(video||"") || (target?.videoId && target.videoId!==video) ||
         !name || /^\[(?:Private video|Deleted video|私人视频|私享视频|已删除的视频)\]$/i.test(name)) {skipped++;continue;}
-    entries.push({video,name});
+    const poster = safeYoutubePoster(old?.thumbnail?.thumbnails || modern?.contentImage?.thumbnailViewModel?.image?.sources);
+    const duration = parseDurationSeconds(old?.lengthSeconds, textOf(old?.lengthText) || modernDurationText(modern));
+    entries.push({video,name,...(poster?{poster}:{}),...(duration>0?{duration}:{})});
   }
   return {entries,next,title,skipped};
 }
@@ -79,7 +120,9 @@ async function renderedEntries(id) {
         if (target.origin!==url.origin || target.pathname!=="/watch" || target.searchParams.get("list")!==expected ||
             !/^[\w-]{11}$/.test(video||"") || !Number.isSafeInteger(index) || index<1 || !name ||
             /^\[(?:Private video|Deleted video|私人视频|私享视频|已删除的视频)\]$/i.test(name)) continue;
-        if (!list.has(index) || link.title || link.closest("h3")) list.set(index,{video,name,index});
+        const card = link.closest("ytd-playlist-video-renderer,yt-lockup-view-model,ytm-playlist-video-renderer");
+        const lengthText = card?.querySelector("ytd-thumbnail-overlay-time-status-renderer #text,badge-shape .badge-shape-wiz__text")?.textContent?.trim() || "";
+        if (!list.has(index) || link.title || link.closest("h3")) list.set(index,{video,name,index,lengthText});
         if (list.size>=501) break;
       }
       return [...list.values()].sort((a,b)=>a.index-b.index);
@@ -104,11 +147,13 @@ export async function resolvePlaylist(url,load=publicText,read=renderedEntries) 
   const title=result.title, seen=new Set(), visited=new Set(), entries=[];
   for (;;) {
     skipped+=result.skipped;
-    for(const {video,name} of result.entries) {
+    for(const {video,name,poster,duration} of result.entries) {
       if (seen.has(video)) {skipped++;continue;}
       if (entries.length>=500) {truncated=true;break;}
       seen.add(video);
-      entries.push({url:"https://www.youtube.com/watch?v="+video,title:name,current:false});
+      entries.push({url:"https://www.youtube.com/watch?v="+video,title:name,current:false,
+        poster:poster || "https://i.ytimg.com/vi/"+video+"/mqdefault.jpg",
+        ...(duration>0?{duration}:{})});
     }
     const token=result.next;
     if (!token || truncated) break;
@@ -128,11 +173,14 @@ export async function resolvePlaylist(url,load=publicText,read=renderedEntries) 
   if (truncated && entries.length<500) {
     const displayed=await read(id).catch(()=>[]);
     const anchor=displayed.findIndex(row=>row.video===new URL(entries.at(-1).url).searchParams.get("v"));
-    if (anchor>=0) for (const {video,name} of displayed.slice(anchor+1)) {
+    if (anchor>=0) for (const {video,name,lengthText} of displayed.slice(anchor+1)) {
       if (entries.length>=500) break;
       if (seen.has(video) || !/^[\w-]{11}$/.test(video||"") || !name) continue;
       seen.add(video);
-      entries.push({url:"https://www.youtube.com/watch?v="+video,title:name,current:false});
+      const duration=parseDurationSeconds(0,lengthText);
+      entries.push({url:"https://www.youtube.com/watch?v="+video,title:name,current:false,
+        poster:"https://i.ytimg.com/vi/"+video+"/mqdefault.jpg",
+        ...(duration>0?{duration}:{})});
       fromPage++;
     }
   }

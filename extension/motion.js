@@ -46,7 +46,10 @@
       if(!keep) cancel(node);
       complete?.();
     };
-    a.oncancel=()=>running.delete(a);
+    a.oncancel=()=>{
+      running.delete(a);
+      if(animations.get(node)===a) animations.delete(node);
+    };
   }
   function finish(){
     for(const a of running) if(a.playState!=="idle")a.finish();
@@ -96,6 +99,7 @@
   // 记录解析框自然位置。结果切换和反向收起均从上一帧的可见位置继续。
   function useParse(React,input,compact,content) {
     const previous=React.useRef({});
+    const footerShown=React.useRef(false);
     React.useLayoutEffect(()=>{
       const form=input.current?.form,box=form?.closest(".parse-content");
       if (!box || !box.getClientRects().length) return;
@@ -104,8 +108,13 @@
       const measure=()=>{if(form.getClientRects().length) previous.current={compact,top:form.offsetTop};};
       const changed=before.top!=null && before.compact!==compact;
       if(changed){
-        const diff=before.top-form.offsetTop+position(box).y;
-        scroll.scrollTop=0;
+        const prevScroll=scroll?.scrollTop || 0;
+        let diff=before.top-prevScroll-form.offsetTop+position(box).y;
+        if(prevScroll>0 && scroll?.clientHeight){
+          const limit=scroll.clientHeight;
+          diff=Math.max(-limit,Math.min(limit,diff));
+        }
+        if(scroll) scroll.scrollTop=0;
         if(Math.abs(diff)>.5)move(box,"jy-parse-position",[
           {transform:"translateY("+diff+"px)"},{transform:"translateY(0)"}
         ]);
@@ -119,13 +128,23 @@
     },[compact,input]);
     React.useLayoutEffect(()=>{
       const box=input.current?.closest(".parse-content");
-      if (!box || !content)return;
+      if (!box)return;
+      const footer=box.closest(".panel-page")?.querySelector(".single-panel-footer:not(.quiet)");
+      if (!content){
+        footerShown.current=false;
+        if(footer) cancel(footer);
+        return;
+      }
       const card=box.querySelector(".media-details,.jy-list");
       if (!card)return;
       const frames=[frame({y:8,alpha:.52}),frame({y:0,alpha:1})];
       move(card,"jy-result-in",frames);
-      const footer=box.closest(".panel-page")?.querySelector(".single-panel-footer:not(.quiet)");
-      if(footer)move(footer,"jy-action-in",frames);
+      if(footer){
+        if(!footerShown.current) move(footer,"jy-action-in",frames);
+        footerShown.current=true;
+      }else{
+        footerShown.current=false;
+      }
       const clip=box.querySelector(".jy-clip");
       if(clip)move(clip,"jy-clip-in",frames);
     },[content,input]);

@@ -51,6 +51,52 @@ test("更新限频、手动检查、跳过、失败保留缓存、限制下载�
   globalThis.fetch=async()=>Response.json({...next,version:"0.4.18"});
   assert.ok((await updateCommand("check")).badge);
 });
+test("离线失败细分超时、HTTP 状态码、网络异常和清单异常，手动检查不被限频吞掉",async()=>{
+  // 验证安全请求参数（禁凭据、禁缓存、禁重定向）
+  globalThis.fetch=async(url,options)=>{
+    assert.equal(options.credentials,"omit");
+    assert.equal(options.cache,"no-store");
+    assert.equal(options.referrerPolicy,"no-referrer");
+    assert.equal(options.redirect,"error");
+    const err=new Error("aborted");err.name="TimeoutError";throw err;
+  };
+  const timedOut=await updateCommand("check");
+  assert.equal(timedOut.offline,true);
+  assert.equal(timedOut.offlineCode,"timeout");
+  assert.match(timedOut.offlineReason,/超时/);
+  assert.equal(timedOut.release.version,"0.4.18");
+
+  globalThis.fetch=async()=>new Response("busy",{status:503});
+  const httpErr=await updateCommand("check");
+  assert.equal(httpErr.offline,true);
+  assert.equal(httpErr.offlineCode,"http");
+  assert.match(httpErr.offlineReason,/503/);
+
+  globalThis.fetch=async()=>{throw new TypeError("Failed to fetch");};
+  const netErr=await updateCommand("check");
+  assert.equal(netErr.offline,true);
+  assert.equal(netErr.offlineCode,"network");
+  assert.match(netErr.offlineReason,/网络|连接/);
+
+  globalThis.fetch=async()=>new Response("x".repeat(17000),{headers:{"content-length":"17000"}});
+  const invalidErr=await updateCommand("check");
+  assert.equal(invalidErr.offline,true);
+  assert.equal(invalidErr.offlineCode,"invalid");
+
+  // 关闭自动检查时，并发 daily + 手动 check 不会让手动检查被限频吞掉
+  await updateCommand("auto",{enabled:false});
+  let fetches=0;
+  globalThis.fetch=async()=>{
+    fetches++;
+    return Response.json({...next,version:"0.4.16"});
+  };
+  const [,manualResult]=await Promise.all([updateCommand("daily"),updateCommand("check")]);
+  assert.equal(fetches,1);
+  assert.equal(manualResult.offline,false);
+  assert.equal(manualResult.release,null);
+  assert.equal(manualResult.badge,false);
+  assert.ok(manualResult.lastCheck>0);
+});
 test("不重试永久错误、超长内容和文件标识变化",async()=>{
   let count=0;
   const signal=new AbortController().signal;

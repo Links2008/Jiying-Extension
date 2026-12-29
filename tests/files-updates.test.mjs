@@ -3,25 +3,39 @@ import assert from "node:assert/strict";
 import {mediaKey,existingTask,localFile,reserveTask,forgetFile} from "../extension/download-files.mjs";
 const release={version:"0.4.24",notes:["测试"],sha256:"a".repeat(64)};
 const local={release},files=new Map();
-let count=0,resumed=0;
+let count=0,resumed=0,pausedCount=0,cancelled=0,badgeText="",failNextResume=false,noopNextResume=false,downloadDelay=null;
 globalThis.chrome={
   runtime:{id:"jiying",getManifest:()=>({version:"0.4.23"})},
+  action:{
+    async setBadgeText({text}){badgeText=text;},
+    async setBadgeBackgroundColor(){},
+    async setBadgeTextColor(){},
+    async setTitle(){}
+  },
   storage:{local:{
     async get(keys){return Object.fromEntries(keys.map(k=>[k,local[k]]));},
-    async set(patch){Object.assign(local,patch);}
+    async set(patch){Object.assign(local,patch);},
+    async remove(keys){for(const k of keys)delete local[k];}
   }},
   downloads:{
     async search(q){return [...files.values()].filter(f=>q.id!=null?f.id===q.id:f.url===q.url);},
     async download(opts){
       assert.equal(opts.conflictAction,"prompt");
+      if(downloadDelay){const p=downloadDelay;downloadDelay=null;await p;}
       const id=++count;
-      files.set(id,{id,filename:opts.filename,state:"in_progress",url:opts.url});
+      files.set(id,{id,filename:opts.filename,state:"in_progress",paused:false,canResume:true,url:opts.url});
       return id;
     },
-    async resume(id){resumed++;Object.assign(files.get(id),{paused:false,state:"in_progress"});}
+    async pause(id){pausedCount++;Object.assign(files.get(id),{paused:true,canResume:true});},
+    async resume(id){
+      if(failNextResume){failNextResume=false;throw Error("无法续传");}
+      if(noopNextResume){noopNextResume=false;resumed++;return;}
+      resumed++;Object.assign(files.get(id),{paused:false,state:"in_progress"});
+    },
+    async cancel(id){cancelled++;const item=files.get(id);if(item)Object.assign(item,{state:"interrupted",error:"USER_CANCELED"});}
   }
 };
-const {updateCommand}=await import("../extension/updates.mjs");
+const {updateCommand,syncUpdateBadge}=await import("../extension/updates.mjs");
 const download=()=>updateCommand("download",release,async()=>0);
 
 test("不同地址的同集同画质可识别，不混淆不同分集、画质、片段、媒体类型和同名直链",()=>{
@@ -74,6 +88,68 @@ test("更新包并发合并，重开设置复用已完成包，丢失后允许�
   assert.equal((await updateCommand("read")).savedZip,null);
   assert.notEqual((await download()).id,a.id);assert.equal(count,2);
   local.release={...release,sha256:"b".repeat(64)};
+  // 同 URL 存在更早的旧下载记录时，校验值变化后也不能复用任何旧记录。
+  files.set(99,{id:99,filename:"Jiying-Extension-0.4.24.zip",state:"complete",exists:true,fileSize:4096,url:f.url});
   assert.equal((await updateCommand("read")).savedZip,null);
+  assert.equal(badgeText,"新");
   assert.equal((await download()).id,3);
+  const afterCancel=await updateCommand("cancel",local.release);
+  assert.equal(cancelled,1);
+  assert.equal(afterCancel.savedZip,null);
+  assert.equal(afterCancel.zipStatus,"cancelled");
+  await updateCommand("skip",local.release);
+  assert.equal(badgeText,"");
+});
+
+test("更新包暂停、续传失败回退重下、中断与删文件状态识别、并发取消竞态与角标唤醒恢复",async()=>{
+  await updateCommand("restore",local.release);
+  assert.equal(badgeText,"新");
+  // 开始新下载并测试暂停 -> 恢复
+  const started=await updateCommand("download",local.release,async()=>0);
+  const pausedState=await updateCommand("pause",local.release);
+  assert.equal(pausedCount,1);
+  assert.equal(pausedState.savedZip.paused,true);
+  const resumedZip=await updateCommand("download",local.release,async()=>0);
+  assert.equal(resumedZip.id,started.id);
+  assert.equal(resumedZip.paused,false);
+  // 网络中断且不可续传时准确透出 interrupted 状态和错误码
+  const activeFile=files.get(started.id);
+  Object.assign(activeFile,{state:"interrupted",error:"NETWORK_FAILED",canResume:false});
+  const broken=await updateCommand("read");
+  assert.equal(broken.savedZip,null);
+  assert.equal(broken.zipStatus,"interrupted");
+  assert.equal(broken.zipError,"NETWORK_FAILED");
+  assert.equal(broken.zipCanResume,false);
+  // 可续传但 chrome.downloads.resume 失败时自动回退发起全新下载
+  Object.assign(activeFile,{canResume:true});
+  failNextResume=true;
+  const fresh=await updateCommand("download",local.release,async()=>0);
+  assert.notEqual(fresh.id,started.id);
+  // Edge/Chromium 中对 interrupted 项调用 resume 静默返回但状态未恢复时，同样自动回退发起全新下载
+  Object.assign(files.get(fresh.id),{state:"interrupted",error:"SERVER_CONTENT_LENGTH_MISMATCH",canResume:true,paused:false});
+  noopNextResume=true;
+  const freshAfterNoop=await updateCommand("download",local.release,async()=>0);
+  assert.notEqual(freshAfterNoop.id,fresh.id);
+  // 完成包被从磁盘删除时标记 missing
+  Object.assign(files.get(freshAfterNoop.id),{state:"complete",exists:false,fileSize:8192});
+  const missing=await updateCommand("read");
+  assert.equal(missing.savedZip,null);
+  assert.equal(missing.zipStatus,"missing");
+  // 下载尚未返回编号时触发取消，不会遗留孤儿下载
+  let releaseDownload;
+  downloadDelay=new Promise(resolve=>{releaseDownload=resolve;});
+  const pending=updateCommand("download",local.release,async()=>0);
+  const cancelling=updateCommand("cancel",local.release);
+  releaseDownload();
+  await assert.rejects(pending,/取消/);
+  const cancelledState=await cancelling;
+  assert.equal(cancelledState.savedZip,null);
+  assert.equal(cancelledState.zipStatus,"cancelled");
+  // 24 小时稍后提醒过期后，后台唤醒 syncUpdateBadge 自动恢复角标
+  await updateCommand("later",local.release);
+  assert.equal(badgeText,"");
+  local.reminder={version:local.release.version,until:Date.now()-1000};
+  const synced=await syncUpdateBadge();
+  assert.equal(synced.badge,true);
+  assert.equal(badgeText,"新");
 });

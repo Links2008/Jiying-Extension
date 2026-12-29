@@ -3,35 +3,143 @@
   content:"";position:absolute;right:3px;top:3px;width:7px;height:7px;
   background:#ed475d;border:1.5px solid var(--surface);border-radius:50%;
 }
-.actual-panel .jy-updates {font-size:13px;line-height:1.5;padding-bottom:16px}
-.jy-updates .jy-line,.jy-updates .jy-foot {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.actual-panel .jy-updates {font-size:13px;line-height:1.5;padding-bottom:16px;min-width:0}
+.jy-updates .jy-line,.jy-updates .jy-foot {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;min-width:0}
+.jy-updates .jy-head-row {align-items:flex-start}
+.jy-updates .jy-head-meta {flex:1;min-width:0}
 .jy-updates .jy-line strong {font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
 .jy-updates .jy-status,.jy-updates .jy-foot {font-size:11.5px;color:var(--secondary);line-height:1.6}
-.jy-updates .jy-status {margin-top:3px}
+.jy-updates .jy-status {margin-top:3px;min-height:18px;display:flex;align-items:center;gap:4px;overflow-wrap:anywhere}
+.jy-updates .jy-status.is-latest {color:var(--green);font-weight:500}
+.jy-updates .jy-status.is-accent {color:var(--accent);font-weight:500}
+.jy-updates .jy-status.is-warn {color:var(--amber)}
+.jy-updates .jy-status.is-error {color:var(--red)}
+.jy-updates .jy-ico {flex:none;display:inline-block}
+.jy-updates .jy-check-btn {min-width:78px;text-align:center}
+.jy-updates .jy-offline-bar {
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  margin-top:10px;padding:8px 10px;border-radius:9px;
+  background:color-mix(in srgb,var(--amber) 11%,var(--frost));
+  border:1px solid color-mix(in srgb,var(--amber) 34%,transparent);
+}
+.jy-updates .jy-offline-copy {display:grid;gap:2px;min-width:0;flex:1}
+.jy-updates .jy-offline-copy strong {font-size:12px;font-weight:600;color:var(--text);overflow-wrap:anywhere}
+.jy-updates .jy-offline-copy span {font-size:11px;color:var(--secondary);font-variant-numeric:tabular-nums}
+.jy-updates .jy-retry-btn {flex:none;min-height:28px;padding:4px 10px;font-size:11.5px}
 .jy-updates .jy-auto {margin-top:14px}
 .jy-updates .jy-foot {margin-top:15px;padding-top:12px;border-top:1px solid var(--line)}
 .jy-updates .jy-btn,.jy-updates .jy-switch {color:var(--accent);background:none;cursor:pointer;font-size:12px;line-height:18px;
   min-height:32px;border:0;font-weight:500;border-radius:8px;padding:7px 12px;white-space:nowrap}
 .jy-updates button.jy-switch {display:flex;align-items:center;width:36px;height:21px;min-height:21px;padding:3px;
-  border-radius:20px;background:#828794}
+  border-radius:20px;background:#828794;flex:none}
 .jy-updates .jy-switch[aria-checked="true"] {background:var(--action)}
 .jy-updates .jy-switch span {width:15px;height:15px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0002}
 .jy-updates .jy-switch[aria-checked="true"] span {margin-left:auto}
 .jy-updates .jy-btn.outline {background:var(--frost);border:1px solid var(--edge)}
-.jy-updates .jy-btn.outline:hover {background:var(--tint)}
-.jy-updates .jy-btn.primary {display:block;width:100%;background:var(--action);color:white;font-size:13px;min-height:36px}
-.jy-updates .jy-btn.primary:hover {background:var(--action-hover)}
+.jy-updates .jy-btn.outline:hover:not(:disabled) {background:var(--tint)}
+.jy-updates .jy-btn.primary {display:block;width:100%;background:var(--action);color:#fff;font-size:13px;min-height:36px}
+.jy-updates .jy-btn.primary:hover:not(:disabled) {background:var(--action-hover)}
 .jy-updates button:disabled {opacity:.55;cursor:default}
-.jy-updates .jy-btn.link {padding:6px 0}
-.jy-updates a {color:var(--accent);font-size:12px;text-decoration:none}
+.jy-updates .jy-btn.link {padding:4px 0;min-height:28px}
+.jy-updates a {color:var(--accent);font-size:12px;text-decoration:none;white-space:nowrap}
 .jy-updates :is(a,.link):hover {text-decoration:underline}
-.jy-updates .jy-release {border-radius:12px;padding:13px 14px 6px;margin:16px 0 0;background:var(--frost);border:1px solid var(--edge)}
+.jy-updates .jy-release {border-radius:12px;padding:13px 14px 8px;margin:16px 0 0;background:var(--frost);border:1px solid var(--edge);min-width:0}
 .jy-updates .jy-release ul {font-size:12.5px;line-height:1.65;padding-left:17px;margin:10px 0 13px;list-style:disc;overflow-wrap:anywhere}
 .jy-updates li+li {margin-top:4px}
 .jy-updates li::marker {color:var(--accent)}
-.actual-panel .jy-updates .jy-warn {color:var(--text);font-weight:600;margin-bottom:8px}
-.jy-updates details {color:var(--secondary);font-size:12px;margin-top:8px}
-.jy-updates summary {cursor:pointer}
-.jy-updates code {display:block;font-size:11px;word-break:break-all;padding:6px 0}
-.jy-updates input[type=file] {max-width:100%;font-size:12px}
+.actual-panel .jy-updates .jy-warn {color:var(--text);font-weight:600;margin:0 0 8px}
+.jy-updates .jy-update-actions {display:grid;gap:8px;margin-top:6px}
+.jy-updates .jy-update-actions .jy-btn.outline {width:100%}
+.jy-updates .jy-update-progress {padding:10px 11px 6px;border-radius:10px;background:color-mix(in srgb,var(--surface) 62%,transparent);border:1px solid var(--line)}
+.jy-updates .jy-progress-head {display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;font-weight:500;color:var(--text)}
+.jy-updates .jy-progress-pct {font-variant-numeric:tabular-nums;color:var(--accent);font-weight:600}
+.jy-updates .jy-update-progress.is-paused .jy-progress-pct {color:var(--secondary)}
+.jy-updates .jy-update-bar {position:relative;height:5px;border-radius:999px;background:var(--line);overflow:hidden;margin:8px 0 6px}
+.jy-updates .jy-update-bar span {display:block;height:100%;background:var(--action);border-radius:inherit;transition:width .35s cubic-bezier(.22,1,.36,1)}
+.jy-updates .jy-update-bar.is-paused span {background:var(--secondary)}
+.jy-updates .jy-update-bar.is-indeterminate span {width:36%;animation:jy-update-slide 1.3s ease-in-out infinite}
+.jy-updates .jy-progress-meta {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:11.5px;color:var(--secondary);font-variant-numeric:tabular-nums;margin-bottom:4px}
+.jy-updates .jy-progress-speed {color:var(--text);font-weight:500}
+.jy-updates .jy-progress-ops {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:2px}
+.jy-updates .jy-progress-btns {display:flex;align-items:center;gap:12px}
+.actual-panel .jy-updates .jy-done-note {display:flex;align-items:flex-start;gap:6px;margin:0 0 8px;font-size:12px;color:var(--green);line-height:1.5}
+.jy-updates .jy-done-note .jy-ico {margin-top:2px}
+.jy-updates .jy-update-recovery {margin-top:4px}
+.actual-panel .jy-updates .jy-recovery-note {margin:0 0 8px;padding:7px 9px;border-radius:8px;font-size:11.5px;line-height:1.55;overflow-wrap:anywhere}
+.jy-updates .jy-recovery-note.is-warn {color:var(--red);background:color-mix(in srgb,var(--red) 10%,transparent);border:1px solid color-mix(in srgb,var(--red) 28%,transparent)}
+.jy-updates .jy-recovery-note.is-muted {color:var(--secondary);background:color-mix(in srgb,var(--line) 42%,transparent);border:1px solid var(--line)}
+.jy-updates .jy-recovery-foot {margin-top:2px}
+.jy-updates .jy-recovery-foot .jy-status {margin-top:0;min-height:0}
+.actual-panel .jy-updates .jy-update-steps {margin:10px 0 4px;font-size:11.5px;line-height:1.55;color:var(--secondary)}
+.actual-panel .jy-updates p.jy-status {margin:6px 0 0;line-height:1.5}
+.jy-updates details.jy-verify {color:var(--secondary);font-size:12px;margin-top:8px}
+.jy-updates summary {cursor:pointer;font-weight:500;user-select:none}
+.jy-updates code {display:block;font-size:11px;word-break:break-all;padding:6px 0;color:var(--text)}
+.jy-updates .jy-sha-row {display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin:6px 0 8px}
+.jy-updates .jy-sha-row code {flex:1;min-width:0;padding:4px 0}
+.jy-updates .jy-sha-row .jy-btn {flex:none;min-height:26px;padding:3px 9px;font-size:11px}
+.actual-panel .jy-updates label.jy-dropzone {
+  position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:4px;min-height:76px;padding:12px 10px;border-radius:10px;text-align:center;cursor:pointer;
+  border:1.5px dashed var(--edge);background:color-mix(in srgb,var(--surface) 55%,transparent);
+  color:var(--secondary);transition:border-color .16s ease,background-color .16s ease,box-shadow .16s ease;
+}
+.actual-panel .jy-updates label.jy-dropzone:hover {border-color:var(--accent);background:var(--tint)}
+.actual-panel .jy-updates label.jy-dropzone:focus-within {outline:2px solid var(--accent);outline-offset:2px}
+.actual-panel .jy-updates label.jy-dropzone.is-dragover {
+  border-color:var(--accent);border-style:solid;background:var(--tint);
+  box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 22%,transparent);
+  color:var(--accent);
+}
+.actual-panel .jy-updates label.jy-dropzone.is-checking {border-color:var(--accent)}
+.jy-updates .jy-drop-input {
+  position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;margin:0;padding:0;border:0;min-height:0;
+}
+.jy-updates .jy-drop-title {font-size:12px;font-weight:500;color:var(--text)}
+.jy-updates .jy-dropzone.is-dragover .jy-drop-title {color:var(--accent)}
+.jy-updates .jy-drop-hint {font-size:11px;color:var(--secondary)}
+.jy-updates .jy-verify-result {
+  display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;
+  margin-top:8px;padding:8px 10px;border-radius:8px;font-size:11.5px;line-height:1.5;
+  overflow-wrap:anywhere;border:1px solid var(--line);
+}
+.jy-updates .jy-verify-result.is-checking {
+  background:var(--tint);border-color:color-mix(in srgb,var(--accent) 30%,transparent);color:var(--text);
+}
+.jy-updates .jy-verify-result.is-pass {
+  background:var(--green-soft);border-color:color-mix(in srgb,var(--green) 36%,transparent);color:var(--text);
+}
+.jy-updates .jy-verify-result.is-fail,.jy-updates .jy-verify-result.is-error {
+  background:color-mix(in srgb,var(--red) 11%,transparent);
+  border-color:color-mix(in srgb,var(--red) 34%,transparent);color:var(--text);
+}
+.jy-updates .jy-verify-badge {
+  display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;
+  font-size:11px;font-weight:600;white-space:nowrap;flex:none;
+}
+.jy-updates .jy-verify-result.is-checking .jy-verify-badge {
+  background:color-mix(in srgb,var(--accent) 18%,transparent);color:var(--accent);
+}
+.jy-updates .jy-verify-result.is-pass .jy-verify-badge {
+  background:color-mix(in srgb,var(--green) 18%,transparent);color:var(--green);
+}
+.jy-updates .jy-verify-result.is-fail .jy-verify-badge,.jy-updates .jy-verify-result.is-error .jy-verify-badge {
+  background:color-mix(in srgb,var(--red) 18%,transparent);color:var(--red);
+}
+.jy-updates .jy-verify-text {flex:1;min-width:140px;color:var(--text)}
+.jy-updates .jy-verify-spinner {
+  width:10px;height:10px;border-radius:50%;border:1.8px solid currentColor;border-top-color:transparent;
+  animation:jy-verify-spin .75s linear infinite;
+}
 .jy-updates .jy-choices {margin-top:8px}
+@keyframes jy-update-slide {0%{transform:translateX(-100%)}100%{transform:translateX(290%)}}
+@keyframes jy-verify-spin {to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce) {
+  .jy-updates .jy-update-bar span,.jy-updates label.jy-dropzone {transition:none!important}
+  .jy-updates .jy-update-bar.is-indeterminate span,.jy-updates .jy-verify-spinner {animation:none!important}
+}
+@media(max-width:340px) {
+  .jy-updates .jy-release {padding:11px 11px 6px}
+  .jy-updates .jy-offline-bar {padding:7px 8px}
+  .jy-updates .jy-progress-btns {gap:8px}
+}
