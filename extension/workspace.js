@@ -235,6 +235,44 @@
           h("button",{className:"button danger",disabled:busy,onClick:()=>act(confirm.key,confirm.ids)},busy?"正在处理…":"确认"+verbs[confirm.key]))},
         h("p",null,confirm.key==="delete"?"将移除 "+confirm.ids.length+" 条记录，保留已下载的文件。":"将取消 "+confirm.ids.length+" 项未完成任务，已完成的文件会保留。")));
   }
+  function Resolution({React,item,detail,bytes,multiple,children}) {
+    const h=React.createElement;
+    const [open,setOpen]=React.useState(false);
+    const trigger=React.useRef(null), navigating=React.useRef(false);
+    const id=React.useId();
+    // 普通网页可能是多份不同的媒体，未选中时也要保留点播流的解析入口。
+    if(!item)return children;
+    const summary=[
+      h("span",{key:"name"},"画质"),
+      h("strong",{key:"format"},item.format?.replace(/(\d)P/,"$1p") || "原始画质"),
+      h("small",{key:"detail",title:detail},detail),
+      bytes && h("span",{key:"size"},bytes)
+    ];
+    if(!multiple)return h("div",{className:"jy-resolution"},...summary);
+    const close=()=>{
+      trigger.current?.focus({preventScroll:true});
+      setOpen(false);
+    };
+    return h("div",{className:"jy-resolution-picker",
+      onKeyDown:e=>{
+        navigating.current=e.key.startsWith("Arrow");
+        if(open && (e.key==="Escape" || (e.key==="Enter" && e.target.type==="radio"))){
+          e.preventDefault();
+          e.stopPropagation();
+          close();
+        }
+      },
+      onPointerDown:()=>{navigating.current=false;}
+    },
+      h("button",{type:"button",className:"jy-resolution",ref:trigger,
+        "aria-expanded":open,"aria-controls":id,onClick:()=>setOpen(v=>!v)},
+        ...summary,h(Icon,{React,name:"arrow",size:16})),
+      h("div",{id,onClick:e=>{
+        // 原生单选组用方向键连续切换。鼠标、触屏或空格确认后才收起。
+        if(e.target.type==="radio" && !navigating.current)close();
+      }},h(globalThis.JiyingMotion.Fold,{React,open},children)));
+  }
+
   function Track({React, item, rate, change, disabled}) {
     if (item?.source!=="bilibili" || !(item.audioTracks?.length>1)) return null;
     const h=React.createElement;
@@ -351,12 +389,11 @@
       !component && h("div",{className:"jy-skeleton-media","aria-hidden":true},
         !collection && bar("thumb"),
         h("div",null,bar("title"),bar("meta"))),
-      !component && h("div",{className:"jy-skeleton-field","aria-hidden":true},bar("caption")),
-      Array.from({length:collection?1:3},(_,index)=>
+      Array.from({length:component?3:1},(_,index)=>
         h("div",{className:"jy-skeleton-row","aria-hidden":true,key:index},
-          !component && !collection && bar("radio"),bar("option"),bar("size"))),
+          bar("option"),bar("size"))),
       collection && h("div",{className:"jy-skeleton-heading","aria-hidden":true},bar("meta"),bar("pill")));
   }
 
-  globalThis.JiyingWorkspace={Tools,Skeleton,Preview,CoverZoom,Track,BatchMedia,Icon,Importer,Options,Fold,QueueTools,useOptions,terminal,active};
+  globalThis.JiyingWorkspace={Tools,Skeleton,Preview,CoverZoom,Resolution,Track,BatchMedia,Icon,Importer,Options,Fold,QueueTools,useOptions,terminal,active};
 })();

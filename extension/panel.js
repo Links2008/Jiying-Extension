@@ -1003,7 +1003,12 @@ function pr({ select: t, selectedUrl: l, invalidate: e, batch, audioOnly, option
   let X = a.items,
     U = X.some((b) => b.pair || b.source),
     ft = U ? X.filter((b) => b.pair || b.source) : X,
+    selectedQuality = U && ft.find(item=>item.url===l && item.downloadable),
     multiX = ft[0]?.source==="x" && ft.some(item=>item.part!==ft[0].part),
+    qualityHint = multiX && selectedQuality ? "视频 " + selectedQuality.part
+      : selectedQuality?.pair || selectedQuality?.hls ? "下载后合并音画"
+      : selectedQuality?.width && selectedQuality.height ? selectedQuality.width+" × "+selectedQuality.height
+      : selectedQuality?.source==="youtube" ? "已含音轨" : "",
     Sl = U ? X.filter((b) => !ft.includes(b)) : [],
     T = (b) =>
       (0, C.jsxs)(
@@ -1232,19 +1237,11 @@ function pr({ select: t, selectedUrl: l, invalidate: e, batch, audioOnly, option
             (0, C.jsxs)("div", {
               className: "qualities",
               children: [
-                (0, C.jsxs)("div", {
-                  className: "qualities-head",
-                  children: [
-                    (0, C.jsx)("h3", { children: audioOnly ? "音轨" : U ? "画质" : "媒体资源" }),
-                    (0, C.jsx)("span", {
-                      children:
-                        audioOnly ? "AAC · 保留原编码" : ft[0]?.pair || ft[0]?.hls
-                          ? "下载后合并音画"
-                          : ft[0]?.source === "youtube"
-                            ? "已含音轨"
-                            : "",
-                    }),
-                  ],
+                (audioOnly || !selectedQuality) && (0,C.jsxs)("div",{
+                  className:"qualities-head",children:[
+                    (0,C.jsx)("h3",{children:audioOnly ? "音轨" : U ? "画质" : "媒体资源"}),
+                    audioOnly && (0,C.jsx)("span",{children:"AAC · 保留原编码"})
+                  ]
                 }),
                 ft[0]?.source === "bilibili" && ft[0]?.pair?.audio && (0,C.jsxs)("label",{
                   className:"jy-audio-only",children:[
@@ -1263,64 +1260,66 @@ function pr({ select: t, selectedUrl: l, invalidate: e, batch, audioOnly, option
                   const size=original.audioTracks?.find(t=>t.rate===rate)?.size||original.audioSize;
                   y(audioOnly ? {...original,audioOnly:true,audioRate:rate,format:"M4A",size:0,estimatedSize:size} : {...original,audioRate:rate});
                 }}),
-                !audioOnly && (0, C.jsx)("fieldset", {
-                  "aria-label": "下载画质",
-                  children: ft.map((b) =>
-                    b.protocol === "HLS" && !b.downloadable
-                      ? T(b)
-                      : (0, C.jsxs)(
-                          "label",
-                          {
-                            className: "quality-line " + (b.downloadable ? "" : "limited"),
-                            children: [
-                              (0, C.jsx)("input", {
-                                type: "radio",
-                                name: "format",
-                                checked: l === b.url,
-                                disabled: !b.downloadable,
-                                onChange: () => {
-                                  ((o.current = !0), y(b));
-                                },
-                              }),
-                              (0, C.jsx)("b", { children: b.format?.replace(/(\d)P/, "$1p") || "媒体" }),
-                              (0, C.jsx)("span", {
-                                className: "meaning",
-                                title: b.name,
-                                children: b.downloadable
-                                  ? multiX
-                                    ? "视频 "+b.part+(ft.find(item=>item.part===b.part)===b?" · 最高画质":"")
-                                  : b.source==="weibo" && b.width && b.height
-                                    ? b.width+" × "+b.height
-                                  : b === ft[0] && b.height > 0
-                                    ? "最高画质"
-                                    : b.height >= 4320
-                                      ? "8K"
-                                      : b.is4k || b.height >= 2160
-                                        ? "4K"
-                                        : b.source === "x"
-                                          ? (b.part > 1 ? "视频 " + b.part + " \xB7 " : "") +
-                                            (b.width && b.height ? b.width + "\xD7" + b.height : "")
-                                          : U
-                                            ? ""
-                                            : b.name
-                                  : "暂不支持",
-                              }),
-                              (0, C.jsxs)("span", {
-                                className: "bytes",
-                                children: [
-                                  b.estimatedSize && !b.size ? "约 " : "",
-                                  Ol(b.size || b.estimatedSize),
-                                ],
-                              }),
-                            ],
-                          },
-                          b.url,
-                        ),
-                  ),
-                }),
-                !audioOnly && U &&
-                  ft.length === 1 &&
-                  (0, C.jsx)("p", { className: "one-format", children: "当前来源可下载这一档画质。" }),
+                !audioOnly && (0,C.jsx)(ui.Resolution,{
+                  React:Yt,item:selectedQuality,detail:qualityHint,multiple:ft.length>1,
+                  bytes:selectedQuality && (selectedQuality.size || selectedQuality.estimatedSize)
+                    ? (selectedQuality.size ? "" : "约 ")+Ol(selectedQuality.size || selectedQuality.estimatedSize) : "",
+                  children:(0, C.jsx)("fieldset", {
+                    "aria-label": "下载画质",
+                    children: ft.map((b) =>
+                      b.protocol === "HLS" && !b.downloadable
+                        ? T(b)
+                        : (0, C.jsxs)(
+                            "label",
+                            {
+                              className: "quality-line " + (b.downloadable ? "" : "limited"),
+                              children: [
+                                (0, C.jsx)("input", {
+                                  type: "radio",
+                                  name: "format",
+                                  checked: l === b.url,
+                                  disabled: !b.downloadable,
+                                  onChange: () => {
+                                    ((o.current = !0), y(b));
+                                  },
+                                }),
+                                (0, C.jsx)("b", { children: b.format?.replace(/(\d)P/, "$1p") || "媒体" }),
+                                (0, C.jsx)("span", {
+                                  className: "meaning",
+                                  title: b.name,
+                                  children: b.downloadable
+                                    ? multiX
+                                      ? "视频 "+b.part+(ft.find(item=>item.part===b.part)===b?" · 最高画质":"")
+                                    : b.source==="weibo" && b.width && b.height
+                                      ? b.width+" × "+b.height
+                                    : b === ft[0] && b.height > 0
+                                      ? "最高画质"
+                                      : b.height >= 4320
+                                        ? "8K"
+                                        : b.is4k || b.height >= 2160
+                                          ? "4K"
+                                          : b.source === "x"
+                                            ? (b.part > 1 ? "视频 " + b.part + " \xB7 " : "") +
+                                              (b.width && b.height ? b.width + "\xD7" + b.height : "")
+                                            : U
+                                              ? ""
+                                              : b.name
+                                    : "暂不支持",
+                                }),
+                                (0, C.jsxs)("span", {
+                                  className: "bytes",
+                                  children: [
+                                    b.estimatedSize && !b.size ? "约 " : "",
+                                    Ol(b.size || b.estimatedSize),
+                                  ],
+                                }),
+                              ],
+                            },
+                            b.url,
+                          ),
+                    ),
+                  })
+                },a.pageUrl),
               ],
             }),
           ],

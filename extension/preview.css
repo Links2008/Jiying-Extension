@@ -49,10 +49,10 @@
 }
 .actual-panel .jy-batch-head {margin-bottom:12px}
 .actual-panel .jy-batch-head strong {font-size:14px;line-height:21px}
-.actual-panel .jy-batch-head .jy-link-btn,.actual-panel .jy-quality-head .jy-link-btn {
+.actual-panel .jy-batch-head .jy-link-btn,.actual-panel .jy-batch-byline .jy-link-btn {
   display:inline-flex;align-items:center;gap:5px;color:var(--secondary)
 }
-.actual-panel .jy-batch-head .jy-link-btn:hover,.actual-panel .jy-quality-head .jy-link-btn:hover {color:var(--accent)}
+.actual-panel .jy-batch-head .jy-link-btn:hover,.actual-panel .jy-batch-byline .jy-link-btn:hover {color:var(--accent)}
 .actual-panel .jy-deck-frame,.actual-panel .jy-skeleton-deck {
   width:var(--jy-preview-width);margin:0 auto 15px;box-sizing:border-box
 }
@@ -66,12 +66,44 @@
   background:rgb(11 15 23 / .74);box-shadow:0 2px 8px rgb(0 0 0 / .12)
 }
 .actual-panel .jy-photo-badge {right:auto;left:10px;top:10px}
-.actual-panel .jy-batch-card .jy-quality-head {
-  border-top:1px solid var(--line);padding-top:10px;margin:14px 0 7px;flex-wrap:nowrap
+.actual-panel .jy-batch-byline {
+  display:flex;align-items:baseline;justify-content:space-between;gap:8px;
+  border-bottom:1px solid var(--line);padding-bottom:13px;margin-bottom:13px
 }
-.actual-panel .jy-quality-label {font-size:13px;white-space:nowrap}
-.actual-panel .jy-quality-head button {flex:none}
-.actual-panel .jy-batch-card .jy-quality-select,
+.actual-panel .jy-batch-byline button {flex:none}
+.actual-panel .jy-resolution {
+  display:flex;align-items:center;gap:10px;width:100%;min-width:0;min-height:42px;
+  border-radius:10px;border:1px solid var(--edge);background:var(--frost);
+  color:var(--text);font-size:13px;font-weight:400;font-variant-numeric:tabular-nums;
+  padding:8px 11px;white-space:nowrap;box-sizing:border-box;text-align:left
+}
+.actual-panel .jy-resolution>span,.actual-panel .jy-resolution>svg {flex:none;color:var(--secondary)}
+.actual-panel .jy-resolution>span:not(:first-child) {font-size:12px}
+.actual-panel .jy-resolution>strong {
+  font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis
+}
+.actual-panel .jy-resolution>small {
+  flex:1 1 0;min-width:0;text-align:center;overflow:hidden;text-overflow:ellipsis;
+  color:var(--secondary);font-size:12px
+}
+.actual-panel .jy-resolution>svg {transform:rotate(90deg);pointer-events:none}
+.actual-panel button.jy-resolution,.actual-panel .jy-batch-resolution:has(:enabled) {cursor:pointer}
+.actual-panel button.jy-resolution:is(:hover,[aria-expanded=true]),
+.actual-panel .jy-batch-resolution:has(:enabled):hover {border-color:var(--accent);background:var(--tint)}
+.actual-panel button.jy-resolution[aria-expanded=true]>svg {transform:rotate(-90deg)}
+.actual-panel .jy-resolution-picker fieldset {padding-top:5px}
+.actual-panel .jy-batch-resolution {position:relative;justify-content:space-between}
+.actual-panel .jy-batch-resolution>.jy-quality-select {
+  appearance:none;position:absolute;inset:0;min-width:0;width:100%;height:100%;min-height:0;padding:0 32px 0 48px;
+  line-height:20px;background:none;color:var(--text);border:none;opacity:1;
+  font-size:13px;font-weight:550;cursor:inherit
+}
+.actual-panel .jy-batch-resolution>.jy-quality-select:focus {outline:none}
+.actual-panel .jy-batch-resolution:has(:focus-visible) {outline:2px solid var(--accent);outline-offset:2px}
+@media (max-width:340px) {
+  .actual-panel .jy-resolution {gap:7px;padding-inline:9px}
+  .actual-panel .jy-resolution>small {visibility:hidden}
+}
 .actual-panel .jy-batch-card .jy-current-notice,.actual-panel .jy-batch-card .jy-read-quality {
   min-height:40px;border-radius:10px;background:var(--frost);
   border:1px solid var(--edge);font-size:13px
@@ -146,6 +178,7 @@
 .actual-panel .jy-ghost-rear {transform:translateX(6%) rotate(4deg) scale(.91)}
 .actual-panel .jy-ghost-front {transform:translateX(-5px)}
 @media(prefers-reduced-motion:no-preference){
+  :root:not([data-motion=off]):not([data-input=keyboard]) .jy-resolution>svg {transition:transform .22s var(--jy-curve)}
   :root:not([data-motion=off]) .jy-picture>img {transition:opacity .18s ease-out}
   :root:not([data-motion=off]) .jy-cover-dialog[open] {animation:jy-appear .16s ease-out}
 }

@@ -197,7 +197,14 @@ async function checkNoOverflow(tab, label) {
   await tab.locator("form.probe").evaluate(e => e.requestSubmit());
   await tab.locator(".jy-bili-parts").waitFor();
   await tab.locator(".jy-bili-count").getByText("第 2 / 3 集").waitFor();
-  await tab.locator('.quality-line input[type="radio"]').nth(1).check(); // 选择 720p
+  const resolution=tab.locator("button.jy-resolution");
+  assert.equal(await resolution.getAttribute("aria-expanded"),"false");
+  assert.match(await resolution.innerText(),/1080p/);
+  await resolution.click();
+  await tab.locator('.quality-line input[type="radio"]').nth(1).click();
+  await tab.locator(".quality-line").first().waitFor({state:"detached"});
+  assert.equal(await resolution.getAttribute("aria-expanded"),"false");
+  assert.match(await resolution.innerText(),/720p[\s\S]*28(\.0)? MB/);
   await checkNoOverflow(tab, "B站多集单条 385 亮色");
   await tab.screenshot({ path: path.join(shotDir, "verify-04-bili-parts-385-light.png") });
   await tab.getByRole("button", { name: /批量选集/ }).click();
@@ -205,6 +212,9 @@ async function checkNoOverflow(tab, label) {
   assert.equal(await tab.getByLabel("当前视频分辨率").inputValue(), "https://cdn.example/bp2-720.mp4");
   await tab.getByRole("button", { name: "返回单条" }).click();
   await tab.locator(".jy-bili-parts").waitFor();
+  assert.equal(await resolution.getAttribute("aria-expanded"),"false");
+  assert.equal(await resolution.locator("strong").innerText(),"720p");
+  await resolution.click();
   assert.equal(await tab.locator('.quality-line input[type="radio"]').nth(1).isChecked(), true);
 
   // 网盘链接与 YouTube 播放列表提示条提前柔和提示

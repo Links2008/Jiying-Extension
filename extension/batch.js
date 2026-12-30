@@ -1283,23 +1283,23 @@
       /* 当前浏览条目的标题、来源与独立分辨率选择 */
       h("div", { className: "jy-batch-detail" },
         h("h3", { className: "jy-batch-title", title: currentRow.title }, currentRow.title),
-        h("div", { className: "jy-batch-meta" }, metaParts.join("  ·  ")),
-        h("div", { className: "jy-row jy-quality-head" },
-          h("span", { className: "jy-quality-label" }, "画质",
-            currentRow.ready && activeFormat && qualityDetail(activeFormat) &&
-              h("small", { className: "jy-quality-info" }, qualityDetail(activeFormat))),
+        h("div", { className:"jy-batch-byline" },
+          h("div", { className: "jy-batch-meta" }, metaParts.join("  ·  ")),
           !currentRow.direct && openOne && h("button", {
             type: "button", className: "jy-link-btn", disabled: busy,
             onClick: () => openOne(currentRow.url)
           }, "单条打开",h(globalThis.JiyingWorkspace.Icon,{React,name:"arrow",size:13}))),
         currentRow.ready && activeFormat
-          ? h("select", {
-              className: "jy-quality-select",
-              "aria-label": "当前视频分辨率",
-              disabled: busy || currentRow.added || currentRow.items.length < 2,
-              value: activeFormat.url,
-              onChange: e => batch.setRowQuality(currentRow.url, e.target.value)
-            }, ...currentRow.items.map(item => h("option", { key: item.url, value: item.url }, qualityOptionLabel(item))))
+          ? h("label", {className:"jy-resolution jy-batch-resolution",title:qualityDetail(activeFormat)},
+              h("span",null,"画质"),
+              h("select", {
+                className: "jy-quality-select",
+                "aria-label": "当前视频分辨率",
+                disabled: busy || currentRow.added || currentRow.items.length < 2,
+                value: activeFormat.url,
+                onChange: e => batch.setRowQuality(currentRow.url, e.target.value)
+              }, ...currentRow.items.map(item => h("option", { key: item.url, value: item.url }, qualityOptionLabel(item)))),
+              currentRow.items.length>1 && !currentRow.added && h(globalThis.JiyingWorkspace.Icon,{React,name:"arrow",size:16}))
           : currentRow.probing ? h("div",{className:"jy-ghost jy-ghost-quality",role:"status","aria-label":"正在读取画质"})
           : !busy && !currentRow.added && !currentRow.error && !currentRow.probeFailed && !currentRow.submitFailed
           ? h("button",{type:"button",className:"jy-read-quality",onClick:()=>batch.probeOne(currentRow.url)},

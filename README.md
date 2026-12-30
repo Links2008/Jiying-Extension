@@ -2,11 +2,11 @@
 
 在 Chrome 和 Edge 里解析视频、批量选片、选择画质、截取片段并保存文件。普通下载和本地视频工具可独立使用。Windows 用户可按需启用一键更新、桌面解析引擎和网盘组件。
 
-**[下载 0.5.4 正式安装包](https://github.com/Links2008/Jiying-Extension/releases/download/v0.5.4/Jiying-Extension-0.5.4.zip)**　[SHA-256 校验文件](https://github.com/Links2008/Jiying-Extension/releases/download/v0.5.4/Jiying-Extension-0.5.4.zip.sha256)　[更新记录](https://github.com/Links2008/Jiying-Extension/releases)　[反馈问题](https://github.com/Links2008/Jiying-Extension/issues)
+**[下载 0.5.5 正式安装包](https://github.com/Links2008/Jiying-Extension/releases/download/v0.5.5/Jiying-Extension-0.5.5.zip)**　[SHA-256 校验文件](https://github.com/Links2008/Jiying-Extension/releases/download/v0.5.5/Jiying-Extension-0.5.5.zip.sha256)　[更新记录](https://github.com/Links2008/Jiying-Extension/releases)　[反馈问题](https://github.com/Links2008/Jiying-Extension/issues)
 
 ## 安装一次，以后点工具栏图标更新
 
-1. 下载上方的 **Jiying-Extension-0.5.4.zip**，完整解压到固定的本机目录。保留「即影插件」文件夹和同级的助手文件。
+1. 下载上方的 **Jiying-Extension-0.5.5.zip**，完整解压到固定的本机目录。保留「即影插件」文件夹和同级的助手文件。
 2. 在 Windows 上双击 **启用一键热更新.cmd**。它只为当前用户的 Chrome 和 Edge 注册助手，无需管理员权限。未启用助手时可继续使用浏览器下载和本地工具。
 3. 首次安装解压版时打开 `chrome://extensions/` 或 `edge://extensions/`，开启并保持开发者模式，选择「加载已解压的扩展程序」并指向「即影插件」文件夹。把即影固定到浏览器工具栏。
 
@@ -26,6 +26,8 @@
 侧栏顶部依次是「解析」「下载记录」「小工具」。解析页直接粘贴单条或多条链接。「小工具」集中提供批量添加、网盘、桌面引擎和本地工具。
 
 **封面预览**　单条视频和合集使用大图。点单条封面或合集图片右上角的放大图标查看细节，拖动可平移，点「完整显示」看全图。按 Esc 关闭并回到原来的作品。
+
+**画质**　默认只显示当前画质和已知大小，直接点下载即可。需要更换分辨率时点开画质行，选好后自动收起。只有一档时直接显示该档。合集里的每条视频可分别设置。
 
 **微博视频**　粘贴微博正文、移动版详情或视频号页面链接，也可以直接读取当前作品页。首次粘贴时若微博跳转到访客页，即影会在后台等待原站跳转并重新读取画质。若仍需登录或验证，点「打开原作品」，确认网页可以正常播放后再点「读取当前页」。同一档位的分辨率可能随片源而变，能读到实际尺寸时会在画质旁显示。
 
