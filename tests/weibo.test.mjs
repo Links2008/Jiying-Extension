@@ -162,3 +162,14 @@ test("微博手机详情在新资料中使用桌面正文访客页，并发合�
   assert.equal(await send(message),false);
   assert.equal(frames.length,1);
 });
+
+test("微博单条封面优先使用原站大图，任务列表继续用小图，忽略外站大图",()=>{
+  const full=structuredClone(status);
+  const big={url:"https://wx1.sinaimg.cn/orj1080/cover.jpg"};
+  full.page_info.media_info.big_pic_info={pic_big:big};
+  const result=fromPost(post,full);
+  assert.equal(result.posterLarge,big.url);
+  assert.equal(result.items[0].poster,"https://wx1.sinaimg.cn/cover.jpg");
+  big.url="https://wx1.sinaimg.cn.invalid/picture";
+  assert.equal(fromPost(post,full).posterLarge,undefined);
+});

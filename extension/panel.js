@@ -264,7 +264,7 @@ function Ly({ task: t, inspection }) {
     ],
   });
 }
-function br({ driveCounts, viewDrive, goParse: t, tasks: l, refresh: e, notify: a, error: n, loading: u, filter:i, setFilter:c, query:f, setQuery:s }) {
+function br({ driveCounts, viewDrive, goParse: t, tasks: l, refresh: e, notify: a, error: n, loading: u, query:f, setQuery:s }) {
   const [inspection,setInspection]=Rt.useState(null);
   const searchRef=Rt.useRef(null);
   let [v, g] = (0, Rt.useState)(null),
@@ -379,16 +379,11 @@ function br({ driveCounts, viewDrive, goParse: t, tasks: l, refresh: e, notify: 
       B[V]?.focus({ preventScroll: !0 });
     }
   }
-  const filters=[["all","全部"],["active","进行中"],["failed","未完成"],["done","已完成"]];
   const search=f.trim().toLowerCase();
-  let Sl = l.filter(
-    (T) =>
-      (i === "all" ||
-        (i === "failed" && ["failed","interrupted","cancelled"].includes(T.status)) ||
-        (i === "active" && ["queued", "running", "downloading", "paused"].includes(T.status)) ||
-        (i === "done" && T.status === "completed")) &&
-      (!search || [T.title,T.localFile?.name,T.batchTitle,T.folder,taskDate(T.createdAt).day].some(value=>String(value||"").toLowerCase().includes(search))),
-  );
+  const Sl=search ? l.filter(task=>
+    [task.title,task.localFile?.name,task.batchTitle,task.folder,taskDate(task.createdAt).day]
+      .some(value=>String(value||"").toLowerCase().includes(search))
+  ) : l;
   return (0, w.jsxs)("section", {
     children: [
       (0, w.jsxs)("div", {
@@ -403,18 +398,6 @@ function br({ driveCounts, viewDrive, goParse: t, tasks: l, refresh: e, notify: 
           }),
           (0, w.jsx)(sn, { icon: "rotate-clockwise", label: "刷新任务", onClick: e, disabled: u }),
         ],
-      }),
-      (0, w.jsx)("div", {
-        className: "single-filter",
-        role:"group","aria-label":"筛选下载记录",
-        style:{"--filter-index":filters.findIndex(([key])=>key===i),"--filter-count":filters.length},
-        children: filters.map(([T, B]) =>
-          (0, w.jsx)(
-            "button",
-            { className: i === T ? "selected" : "", "aria-pressed":i===T, onClick: () => c(T), children: B },
-            T,
-          ),
-        ),
       }),
       (0, w.jsxs)("div", {
         className: "search-field single-search",
@@ -469,7 +452,7 @@ function br({ driveCounts, viewDrive, goParse: t, tasks: l, refresh: e, notify: 
                 (0, w.jsx)(qt, { name: "layout-list", size: 26 }),
                 (0, w.jsx)("h3", { children: l.length ? "没有匹配的任务" : "暂无下载记录" }),
                 (0, w.jsx)("p", {
-                  children: l.length ? "试试其他筛选条件。" : "解析链接后，任务会出现在这里。",
+                  children: l.length ? "换个关键词试试。" : "解析链接后，任务会出现在这里。",
                 }),
                 !l.length && (0, w.jsx)(dn, { onClick: t, children: "去解析" }),
               ],
@@ -1159,7 +1142,7 @@ function pr({ select: t, selectedUrl: l, invalidate: e, batch, audioOnly, option
         return null;
       })(),
       s && (0, C.jsx)("p", { className: "inline-error", role: "alert", children: s }),
-      u.trim() && !batch.rows.length && !c && (0,C.jsxs)("div",{className:"jy-parts jy-row jy-source-bar",children:[
+      u.trim() && !batch.rows.length && !c && (!X.length || original) && (0,C.jsxs)("div",{className:"jy-parts jy-row jy-source-bar",children:[
         original ? (0,C.jsx)("button",{type:"button",onClick:()=>chrome.tabs.create({url:original}),children:"打开原作品"}) :
           (0,C.jsx)("span",{children:"使用其他网页的视频"}),
         (0,C.jsx)("button",{type:"button",disabled:c,onClick:()=>{i("");N("");},children:"读取当前页"})
@@ -1237,18 +1220,15 @@ function pr({ select: t, selectedUrl: l, invalidate: e, batch, audioOnly, option
         (0, C.jsxs)("div", {
           className: "media-details",
           children: [
-            (0, C.jsxs)("div", {
-              className: "resolved-title",
-              children: [
-                (0, C.jsx)(nc, { url: safeHttpsPoster(X.find((b) => b.url === l)?.poster || a.poster || ft[0]?.poster || "") || X.find((b) => b.url === l)?.poster || a.poster || ft[0]?.poster }),
-                (0, C.jsxs)("div", {
-                  children: [
-                    (0, C.jsx)("small", { children: B }),
-                    (0, C.jsx)("h3", { title:a.title, children: a.title || "网页媒体" }),
-                  ],
-                }),
-              ],
-            }),
+            (() => {
+              const item=ft.find(row=>row.url===l) || ft[0];
+              const poster=item?.poster || a.poster || ft[0]?.poster || "";
+              return (0,C.jsx)(ui.Preview,{
+                React:Yt, title:a.title || "网页媒体", site:B, duration:item?.duration,
+                readCurrent:u.trim() && !c && !original ? ()=>{i("");N("");} : null,
+                poster:safeHttpsPoster(poster), large:poster===a.poster ? safeHttpsPoster(a.posterLarge) : ""
+              });
+            })(),
             (0, C.jsxs)("div", {
               className: "qualities",
               children: [
@@ -1397,7 +1377,7 @@ function Xy() {
   const batch = globalThis.JiyingBatch.useBatch($, pl);
   const batching = batch.rows.length > 0;
   const [range,setRange]=$.useState(null);
-  const [filter,setFilter]=$.useState("all"), [query,setQuery]=$.useState("");
+  const [query,setQuery]=$.useState("");
   const pane=$.useRef("download"), scroll=$.useRef({download:0,tasks:0,tools:0,pan:0,engine:0,settings:0});
   const toolAccess=$.useRef(null), componentFrom=$.useRef("tools");
   const [showUpdate,setShowUpdate]=$.useState(false);
@@ -1557,7 +1537,6 @@ function Xy() {
   function showNewTasks(request) {
     // 解析或提交期间用户已离开时，保留当前页面，避免旧请求完成后把页面切走。
     if (request!==X.current || pane.current!=="download") return;
-    setFilter("all");
     setQuery("");
     scroll.current.tasks=0;
     b("tasks");
@@ -1781,7 +1760,7 @@ function Xy() {
             (0, A.jsx)(br, {
               driveCounts,viewDrive:()=>openComponent("pan"),goParse: () => b("download"),
               tasks: c,
-              filter,setFilter,query,setQuery,
+              query,setQuery,
               loading: s,
               error: g,
               refresh: B,
@@ -1797,7 +1776,7 @@ function Xy() {
         })),
         renderPage("engine",(a==="engine" || departing==="engine") && (0,A.jsx)(ui.Engine,{
           React:$,text:engineText,back:()=>b(componentFrom.current),backLabel,notify:ft,send:pl,preferredQuality:options.value.preferredQuality,
-          showTasks:()=>{B();if(pane.current==="engine"){setFilter("all");setQuery("");scroll.current.tasks=0;b("tasks");}}
+          showTasks:()=>{B();if(pane.current==="engine"){setQuery("");scroll.current.tasks=0;b("tasks");}}
         })),
         renderPage("pan",(a==="pan" || departing==="pan") && (0,A.jsx)(ui.Drive,{
           React:$,text:panText,back:()=>b(componentFrom.current),backLabel,notify:ft,send:pl

@@ -1,0 +1,151 @@
+/* 单条、合集与解析占位使用同一组尺寸。短侧栏仍给画质和保存操作留出空间。 */
+.actual-panel .desktop-parse {
+  --jy-preview-width:min(100%,clamp(264px,47vh,600px));
+  --jy-cover-radius:13px;
+}
+.actual-panel .desktop-parse.has-result .media-details {margin:12px 0 14px}
+.actual-panel .resolved-title {display:block;padding:0 0 14px}
+.actual-panel .jy-picture,
+.actual-panel .jy-skeleton-single .jy-ghost-thumb {
+  display:block;position:relative;isolation:isolate;
+  width:var(--jy-preview-width);aspect-ratio:16/9;overflow:hidden;
+  margin:0 auto 13px;border-radius:var(--jy-cover-radius);
+}
+.actual-panel .jy-picture {
+  background:light-dark(#ebeef3,#101217);
+  box-shadow:0 5px 14px rgb(0 0 0 / .09);
+}
+.actual-panel .jy-picture::after,.actual-panel .jy-photo-front::after {
+  content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+  box-shadow:inset 0 0 0 1px rgb(127 137 160 / .2)
+}
+.actual-panel .jy-picture>.jy-ghost {position:absolute;inset:0;height:auto;border-radius:inherit}
+.actual-panel .jy-picture>img {
+  display:block;width:100%;height:100%;position:absolute;inset:0;
+  object-fit:contain;border-radius:0;opacity:0
+}
+.actual-panel .jy-picture[data-loaded=true]>img {opacity:1}
+.actual-panel .resolved-title h3,.actual-panel .jy-batch-title {
+  font-weight:600;line-height:1.45;font-size:clamp(15px,4.1vw,17px);
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;
+  margin:0;white-space:normal;text-wrap:balance;overflow:hidden;overflow-wrap:anywhere
+}
+.actual-panel .jy-preview-caption small,.actual-panel .jy-batch-meta {
+  display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  font-size:12px;line-height:18px;font-weight:400;margin:5px 0 0;
+  font-variant-numeric:tabular-nums;color:var(--secondary);word-spacing:2px
+}
+.jy-preview-meta {display:flex;gap:12px;align-items:baseline;justify-content:space-between}
+.actual-panel .jy-preview-meta button {
+  border:0;background:none;padding:2px 0;color:var(--accent);font-size:12px;white-space:nowrap;cursor:pointer
+}
+.actual-panel .jy-preview-meta button:hover {text-decoration:underline}
+.actual-panel .media-details .qualities {padding-top:13px}
+.actual-panel .media-details .qualities-head {margin-bottom:7px}
+.actual-panel .media-details .quality-line {min-height:41px;border-radius:10px;font-variant-numeric:tabular-nums}
+.actual-panel .media-details .quality-line .meaning {font-variant-numeric:tabular-nums}
+.actual-panel .jy-batch-card,.actual-panel .jy-skeleton-collection {
+  background:transparent;padding:0;border:0;box-shadow:none;margin:14px 0 6px
+}
+.actual-panel .jy-batch-head {margin-bottom:12px}
+.actual-panel .jy-batch-head strong {font-size:14px;line-height:21px}
+.actual-panel .jy-batch-head .jy-link-btn,.actual-panel .jy-quality-head .jy-link-btn {
+  display:inline-flex;align-items:center;gap:5px;color:var(--secondary)
+}
+.actual-panel .jy-batch-head .jy-link-btn:hover,.actual-panel .jy-quality-head .jy-link-btn:hover {color:var(--accent)}
+.actual-panel .jy-deck-frame,.actual-panel .jy-skeleton-deck {
+  width:var(--jy-preview-width);margin:0 auto 15px;box-sizing:border-box
+}
+.actual-panel .jy-deck-frame {padding:0 10px}
+.actual-panel .jy-deck-frame[data-pos=single] {padding:0}
+.actual-panel .jy-deck-frame .jy-photo {border-radius:var(--jy-cover-radius)}
+.actual-panel .jy-deck-frame .jy-photo-front {border:none;box-shadow:0 5px 15px rgb(0 0 0 / .13)}
+.actual-panel .jy-deck-frame .jy-deck-chip {
+  gap:6px;left:9px;bottom:10px;padding:5px 10px 5px 12px;
+  font-size:12px;line-height:18px;border-color:rgb(255 255 255 / .24);
+  background:rgb(11 15 23 / .74);box-shadow:0 2px 8px rgb(0 0 0 / .12)
+}
+.actual-panel .jy-photo-badge {right:auto;left:10px;top:10px}
+.actual-panel .jy-batch-card .jy-quality-head {
+  border-top:1px solid var(--line);padding-top:10px;margin:14px 0 7px;flex-wrap:nowrap
+}
+.actual-panel .jy-quality-label {font-size:13px;white-space:nowrap}
+.actual-panel .jy-quality-head button {flex:none}
+.actual-panel .jy-batch-card .jy-quality-select,
+.actual-panel .jy-batch-card .jy-current-notice,.actual-panel .jy-batch-card .jy-read-quality {
+  min-height:40px;border-radius:10px;background:var(--frost);
+  border:1px solid var(--edge);font-size:13px
+}
+.actual-panel .jy-batch-card .jy-current-notice {padding:4px 6px 4px 12px}
+.actual-panel .jy-batch-card .jy-read-quality {
+  display:flex;align-items:center;justify-content:space-between;width:100%;
+  padding:8px 12px;color:var(--text);cursor:pointer
+}
+.actual-panel .jy-read-quality svg {color:var(--secondary)}
+.actual-panel .jy-batch-card .jy-read-quality:hover {border-color:var(--accent);background:var(--tint)}
+.actual-panel .jy-current-notice .jy-pill-btn {
+  padding:0 9px;border:0;background:transparent;color:var(--accent);font-weight:550
+}
+.actual-panel .jy-current-notice .jy-pill-btn:hover {background:var(--tint)}
+.actual-panel .jy-batch-card .jy-batch-bar {border:none;gap:10px;margin:13px 0 0;padding:0;min-height:25px}
+.actual-panel .jy-batch-card .jy-include-check {flex-shrink:0;font-size:13px;min-height:28px}
+.actual-panel .jy-include-check input[type=checkbox],.actual-panel .jy-clip>label input[type=checkbox] {
+  appearance:none;display:grid;place-content:center;width:16px;height:16px;
+  border:1px solid var(--secondary);border-radius:5px;background-color:transparent;cursor:pointer
+}
+.actual-panel :is(.jy-include-check,.jy-clip>label) input[type=checkbox]:checked {
+  background:var(--action);border-color:var(--action)
+}
+.actual-panel :is(.jy-include-check,.jy-clip>label) input[type=checkbox]:checked::before {
+  content:"";width:8px;height:4px;transform:translateY(-1px) rotate(-45deg);border:solid #fff;border-width:0 0 2px 2px
+}
+@media(forced-colors:active) {
+  .actual-panel :is(.jy-include-check,.jy-clip>label) input[type=checkbox] {appearance:auto}
+}
+.actual-panel .jy-selection-count {text-align:right;color:var(--secondary);font-size:12px;line-height:1.6;overflow-wrap:anywhere}
+.actual-panel .jy-batch-card button.jy-enqueue-all {
+  display:flex;align-items:center;justify-content:center;gap:7px;
+  min-height:40px;font-size:13px;font-weight:550;line-height:18px;
+  margin:11px 0 0;padding:8px;border-radius:10px;border:1px solid color-mix(in srgb,var(--accent) 23%,transparent)
+}
+/* 封面内只有轻量的放大入口，拖动和滚轮仍属于叠放翻片区。 */
+.actual-panel .jy-view-cover {
+  position:absolute;top:10px;right:10px;z-index:5;padding:0;display:flex;
+  align-items:flex-start;justify-content:flex-end;background:none;border:none;cursor:zoom-in;
+  border-radius:9px;color:#fff
+}
+.actual-panel .jy-view-cover>span {
+  display:grid;place-items:center;width:29px;height:29px;border-radius:9px;
+  background:rgb(10 16 26 / .6);box-shadow:inset 0 0 0 1px rgb(255 255 255 / .22);
+  backdrop-filter:blur(9px)
+}
+.actual-panel .jy-view-cover:hover>span {background:rgb(10 16 26 / .84)}
+.actual-panel .jy-view-whole {inset:0;padding:10px;border-radius:inherit}
+.actual-panel .jy-deck-frame:not([data-pos=single])>.jy-view-cover {right:22px}
+.actual-panel .jy-view-cover:focus-visible {outline:2px solid white;outline-offset:-3px}
+.actual-panel .jy-cover-dialog {
+  position:fixed;inset:0;margin:0;height:100dvh;max-height:none;width:100%;max-width:none;
+  background:rgb(9 11 15 / .96);color:#fff;border:0;padding:0;overflow:hidden
+}
+.jy-cover-dialog[open] {display:grid;grid-template-rows:auto minmax(0,1fr)}
+.jy-cover-dialog::backdrop {background:rgb(0 0 0 / .38)}
+.jy-view-toolbar {display:flex;align-items:center;gap:8px;padding:14px 12px}
+.jy-view-toolbar strong {flex:1;font-size:13px;line-height:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.actual-panel .jy-view-toolbar button {background:rgb(255 255 255 / .11);color:#fff;border:none;border-radius:9px;padding:7px 10px;
+  font-size:12px;cursor:pointer;display:grid;place-items:center;height:34px}
+.actual-panel .jy-view-toolbar button:hover {background:rgb(255 255 255 / .22)}
+.jy-view-scroll {overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;display:flex;user-select:none}
+.actual-panel .jy-view-scroll img {width:100%;max-width:none;flex:none;object-fit:contain;max-height:100%;height:auto;margin:auto;display:block;border-radius:0}
+.actual-panel .jy-view-scroll[data-zoom=true] img {width:200%;height:auto;max-height:none;cursor:grab}
+.actual-panel .jy-view-scroll[data-zoom=true] img:active {cursor:grabbing}
+.actual-panel .jy-skeleton-single {padding:0;margin-top:12px;gap:10px}
+.actual-panel .jy-skeleton-single .jy-skeleton-media {display:block}
+.actual-panel .jy-skeleton-single .jy-skeleton-media>div {padding:3px 0 6px}
+.actual-panel .jy-skeleton-deck {max-width:none;aspect-ratio:auto;width:min(calc(100% - 20px),clamp(244px,47vh - 20px,580px));margin-bottom:4px}
+.actual-panel .jy-skeleton-deck::before {display:block;content:"";aspect-ratio:16/9}
+.actual-panel .jy-ghost-rear {transform:translateX(6%) rotate(4deg) scale(.91)}
+.actual-panel .jy-ghost-front {transform:translateX(-5px)}
+@media(prefers-reduced-motion:no-preference){
+  :root:not([data-motion=off]) .jy-picture>img {transition:opacity .18s ease-out}
+  :root:not([data-motion=off]) .jy-cover-dialog[open] {animation:jy-appear .16s ease-out}
+}

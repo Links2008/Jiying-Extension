@@ -47,7 +47,8 @@ const fits=async()=>{
       if(String(url).startsWith("https://weibo.com/ajax/statuses/show?")){
         await new Promise(r=>setTimeout(r,550));
         return Response.json({idstr:"5123456789123456",mblogid:"ABCdef123",user:{id:1234567},
-          page_info:{object_id:"1034:1234567890123456",media_info:{video_title:"微博样例",
+          page_info:{object_id:"1034:1234567890123456",page_pic:"https://wx1.sinaimg.cn/qa/small.jpg",
+            media_info:{video_title:"微博样例",big_pic_info:{pic_big:{url:"https://wx1.sinaimg.cn/qa/large.jpg"}},
             playback_list:[{play_info:{url:"https://f.video.weibocdn.com/movie.mp4",mime:"video/mp4",
               audio_codecs:"aac",quality_label:"720p",width:1280,height:720,duration:7}},
               {play_info:{url:"https://wx1.sinaimg.cn/storyboard.jpg",mime:"image/jpeg"}}]}}});
@@ -93,8 +94,9 @@ const fits=async()=>{
     await tab.keyboard.press("Escape");
     await button("下载记录").click();await fits();
     assert.equal(await button("下载记录").count(),1);
-    assert.deepEqual(await tab.locator(".single-filter button").allTextContents(),["全部","进行中","未完成","已完成"]);
-    await button("未完成").click();await fits();await button("全部").click();
+    assert.equal(await tab.locator(".single-filter").count(),0);
+    for(const text of ["全部","进行中","未完成","已完成"])assert.equal(await button(text).count(),0);
+    await tab.getByLabel("搜索任务",{exact:true}).waitFor();
     await button("打开设置").click();
     await tab.emulateMedia({colorScheme:"dark"});
     await tab.setViewportSize({width:385,height:810});
@@ -120,14 +122,39 @@ const fits=async()=>{
     return tab.evaluate(()=>window.lists.at(-1));
   };
   if(!live){
+    const hits=[];
+    await tab.route("https://wx1.sinaimg.cn/qa/*",route=>{
+      const large=route.request().url().endsWith("large.jpg");
+      hits.push(large?"large":"small");
+      if(large)return route.abort();
+      return route.fulfill({contentType:"image/svg+xml",body:'<svg xmlns="http://www.w3.org/2000/svg" width="480" height="270"><rect width="480" height="270" fill="#526be7"/></svg>'});
+    });
     await submit("分享微博 http://t.cn/Ab123456");
     await tab.locator(".jy-skeleton-single").waitFor();
+    const ghost=await tab.locator(".jy-ghost-thumb").boundingBox();
     await tab.getByRole("heading",{name:"微博样例",exact:true}).waitFor();
     assert.deepEqual(await tab.locator(".quality-line b").allTextContents(),["720p"]);
+    await tab.locator(".jy-picture[data-loaded=true]").waitFor();
+    assert.deepEqual(hits,["large","small"]);
+    const photo=await tab.locator(".jy-picture").boundingBox();
+    assert.ok(photo.width>330 && Math.abs(ghost.width-photo.width)<2 && Math.abs(ghost.height-photo.height)<2);
+    await button("放大封面").click();
+    const dialog=tab.getByRole("dialog",{name:"封面预览"});
+    await dialog.waitFor();
+    const scroll=dialog.locator(".jy-view-scroll");
+    await tab.waitForFunction(()=>{const el=document.querySelector(".jy-view-scroll");return el.scrollWidth>el.clientWidth*1.9&&el.scrollLeft>0;});
+    await button("完整显示").click();
+    assert.ok(await scroll.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    await button("关闭预览").click();
+    await dialog.waitFor({state:"hidden"});
+    await tab.setViewportSize({width:300,height:630});await fits();
+    await tab.setViewportSize({width:385,height:810});
+    console.log("通过 高清封面失效回退、单条预览尺寸、骨架一致、放大与收起");
     await button("清空链接").click();
     await submit("https://video.weibo.com/show?fid=1034%3A1234567890123456");
     await tab.getByRole("heading",{name:"视频号样例",exact:true}).waitFor();
     assert.deepEqual(await tab.locator(".quality-line b").allTextContents(),["1080p","480p"]);
+    assert.equal(await tab.locator(".jy-picture,.jy-view-cover").count(),0);
     await button("清空链接").click();
     await submit("https://weibo.com/1234567/Wrong1234");
     await tab.getByText(/作品编号不符/).waitFor();

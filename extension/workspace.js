@@ -7,6 +7,8 @@
   const defaults = { batchConcurrency: 3, folder: "即影", numbered: false, completionNotifications: false,
     accent:"blue", glass: 100, motion: true, autoParse: false, preferredQuality: 0 };
   const paths = {
+    save:"M12 3v12m-5-5 5 5 5-5M4 15v4q0 2 2 2h12q2 0 2-2v-4",
+    expand:"M9 4H4v5M15 4h5v5M9 20H4v-5m11 5h5v-5",
     tools:"M5 3h4q1 0 1 1v5q0 1-1 1H4q-1 0-1-1V5q0-2 2-2ZM15 3h4q2 0 2 2v4q0 1-1 1h-5q-1 0-1-1V4q0-1 1-1ZM4 14h5q1 0 1 1v5q0 1-1 1H5q-2 0-2-2v-4q0-1 1-1Zm10 3.5h7M17.5 14v7",
     list: "M4 5h2M10 5h10M4 12h2M10 12h10M4 19h2M10 19h10",
     trim:"M9 9l11 11M9 15L20 4M9 6a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z",
@@ -220,7 +222,7 @@
     return h("div",{className:"jy-queue-tools"},
       h("div",{className:"jy-tool-head"},
         h("span",null,transferring.length ? (waiting?waiting+" 项排队 · ":"")+ (speed ? globalThis.JiyingBatch.formatBytes(speed)+"/s" : "可关闭侧栏") :
-          rows.every(t=>t.status==="completed")?rows.length+" 项已完成":"暂无进行中的任务"),
+          rows.every(t=>t.status==="completed") ? rows.length+" 项已完成" : rows.filter(t=>t.status!=="completed").length+" 项可处理"),
         !!actions.length && h("button",{type:"button","aria-expanded":menu,onClick:()=>open(!menu)},
           "批量操作",h(Icon,{React,name:"arrow",size:14}))),
       h(globalThis.JiyingMotion.Fold,{React,open:menu},h("div",{className:"jy-multi-actions"},
@@ -279,13 +281,72 @@
         submit:value=>{if(submit(value))showImporter(false);}}));
   }
 
+  function CoverZoom({React,url,title,whole=false}) {
+    const h=React.createElement,modal=React.useRef(null),viewport=React.useRef(null),drag=React.useRef(null);
+    const [open,setOpen]=React.useState(false),[zoom,setZoom]=React.useState(true);
+    const center=()=>{
+      const area=viewport.current;
+      if(area)area.scrollTo((area.scrollWidth-area.clientWidth)/2,(area.scrollHeight-area.clientHeight)/2);
+    };
+    React.useLayoutEffect(()=>{
+      if(!open)return;
+      const dialog=modal.current;
+      dialog.showModal();
+      return ()=>dialog.close();
+    },[open]);
+    React.useLayoutEffect(()=>{if(open)center();},[open,zoom]);
+    const start=e=>{
+      if(!zoom || e.button!==0 || e.pointerType!=="mouse")return;
+      const box=e.currentTarget;
+      drag.current={x:e.clientX+box.scrollLeft,y:e.clientY+box.scrollTop};
+      box.setPointerCapture(e.pointerId);
+    };
+    const pan=e=>{
+      if(drag.current && e.currentTarget.hasPointerCapture(e.pointerId))
+        e.currentTarget.scrollTo(drag.current.x-e.clientX,drag.current.y-e.clientY);
+    };
+    if(!url)return null;
+    return h(React.Fragment,null,
+      h("button",{type:"button",className:"jy-view-cover"+(whole?" jy-view-whole":""),title:"放大封面",
+        "aria-label":"放大封面","aria-haspopup":"dialog",onClick:()=>{setZoom(true);setOpen(true);}},
+        h("span",null,h(Icon,{React,name:"expand",size:16}))),
+      open && h("dialog",{ref:modal,className:"jy-cover-dialog","aria-label":"封面预览",
+        onClose:()=>setOpen(false),onKeyDown:e=>e.stopPropagation(),onClick:e=>{if(e.target===modal.current)modal.current.close();}},
+        h("div",{className:"jy-view-toolbar"},
+          h("strong",{title},title),
+          h("button",{type:"button",onClick:()=>setZoom(!zoom)},zoom?"完整显示":"放大查看"),
+          h("button",{type:"button","aria-label":"关闭预览",onClick:()=>modal.current.close()},h(Icon,{React,name:"close",size:19}))),
+        h("div",{className:"jy-view-scroll",ref:viewport,tabIndex:0,"aria-label":"封面图片","data-zoom":zoom,
+          onPointerDown:start,onPointerMove:pan,onLostPointerCapture:()=>{drag.current=null;},
+          onClick:e=>{if(e.target===viewport.current)modal.current.close();}},
+          h("img",{src:url,referrerPolicy:"no-referrer",alt:title,draggable:false,onLoad:center}))));
+  }
+
+  function Preview({React,title,site,poster,large,duration,readCurrent}) {
+    const h=React.createElement;
+    const [failed,setFailed]=React.useState(null),[loaded,setLoaded]=React.useState("");
+    const url=[large,poster].find(src=>src && !failed?.has(src)) || "";
+    const time=Number.isFinite(duration)&&duration>0 ? globalThis.JiyingClip.clock(Math.round(duration)).split(".")[0] : "";
+    return h("div",{className:"resolved-title"},
+      url && h("div",{className:"jy-picture","data-loaded":loaded===url},
+        loaded!==url && h("i",{className:"jy-ghost","aria-label":"正在加载封面",role:"img"}),
+        h("img",{key:url,src:url,alt:"视频封面",draggable:false,referrerPolicy:"no-referrer",
+          onLoad:()=>setLoaded(url),onError:()=>setFailed(old=>new Set(old).add(url))}),
+        loaded===url && h(CoverZoom,{React,url,title,whole:true,key:url})),
+      h("div",{className:"jy-preview-caption"},
+        h("h3",{title},title),
+        (site || time || readCurrent) && h("div",{className:"jy-preview-meta"},
+          h("small",null,[site,time].filter(Boolean).join("  ·  ")),
+          readCurrent && h("button",{type:"button",onClick:readCurrent},"读取当前页"))));
+  }
+
   function Skeleton({React,kind}) {
     const h=React.createElement;
     const collection=kind==="collection", component=kind==="component";
     const label=collection?"正在读取列表":component?"正在连接本机组件":"正在解析视频";
     const bar=shape=>h("i",{className:"jy-ghost jy-ghost-"+shape});
     return h("div",{className:"jy-skeleton jy-skeleton-"+kind,role:"status","aria-busy":true,"aria-label":label},
-      h("div",{className:"jy-skeleton-heading","aria-hidden":true},bar("caption"),bar("pill")),
+      (collection || component) && h("div",{className:"jy-skeleton-heading","aria-hidden":true},bar("caption"),bar("pill")),
       collection && h("div",{className:"jy-skeleton-deck","aria-hidden":true},bar("rear"),bar("front")),
       !component && h("div",{className:"jy-skeleton-media","aria-hidden":true},
         !collection && bar("thumb"),
@@ -297,5 +358,5 @@
       collection && h("div",{className:"jy-skeleton-heading","aria-hidden":true},bar("meta"),bar("pill")));
   }
 
-  globalThis.JiyingWorkspace={Tools,Skeleton,Track,BatchMedia,Icon,Importer,Options,Fold,QueueTools,useOptions,terminal,active};
+  globalThis.JiyingWorkspace={Tools,Skeleton,Preview,CoverZoom,Track,BatchMedia,Icon,Importer,Options,Fold,QueueTools,useOptions,terminal,active};
 })();

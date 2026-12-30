@@ -118,7 +118,10 @@ const shot=async name=>{
   await until(async()=> (await call("tasks")).some(t=>t.id===fail.ids[0]&&["interrupted","failed"].includes(t.status)),"失败入历史");
   failed=false;
   await tab.getByRole("button",{name:"下载记录",exact:true}).click();
-  await tab.getByRole("button",{name:"未完成",exact:true}).click();
+  assert.equal(await tab.locator(".single-filter").count(),0);
+  await tab.getByLabel(/任务操作：失败测试/).waitFor();
+  assert.equal(await tab.locator(".single-task").count(),(await call("tasks")).length);
+  assert.equal(await tab.getByText("已取消",{exact:true}).count(),1);
   await tab.getByRole("button",{name:"批量操作",exact:true}).click();
   await shot("history");
   await tab.getByLabel(/任务操作：失败测试/).click();
@@ -131,7 +134,6 @@ const shot=async name=>{
   await tab.getByRole("menuitem",{name:"收起菜单"}).click();
   await tab.getByRole("button",{name:/继续中断项|重试失败项/}).click();
   await until(async()=> (await call("tasks")).some(t=>t.id===fail.ids[0]&&t.status==="completed"),"批量重试");
-  await tab.getByRole("button",{name:"已完成",exact:true}).click();
   await tab.getByLabel("搜索任务",{exact:true}).fill("lesson-");
   await tab.getByText("共 8 项",{exact:true}).waitFor();
   if(!await tab.getByRole("button",{name:/清除记录（8）/}).isVisible())await tab.getByRole("button",{name:"批量操作",exact:true}).click();
@@ -167,7 +169,7 @@ const shot=async name=>{
   await tab.reload();
   await tab.waitForFunction(()=>document.documentElement.dataset.accent==="jade" && document.documentElement.dataset.motion==="off");
   assert.deepEqual(errors,[]);
-  console.log("通过 筛选后批量重试和清除记录、磁盘文件保留、配色与动效偏好持久化");
+  console.log("通过 全部记录同屏、搜索后批量重试和清除记录、磁盘文件保留、配色与动效偏好持久化");
 })().catch(async err=>{
   console.error(err.stack||err);
   if(tab&&!tab.isClosed())console.error((await tab.locator("body").innerText().catch(()=>"")).slice(0,650));

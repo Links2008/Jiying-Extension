@@ -27,7 +27,6 @@
   z-index:1;
   isolation:isolate;
   width:100%;
-  max-width:212px;
   margin:0 auto;
   aspect-ratio:16/9;
   outline:none;
@@ -484,7 +483,6 @@
 }
 @media (max-width:355px) {
   .actual-panel .jy-deck-frame {padding-inline:12px}
-  .actual-panel .jy-deck {max-width:188px}
   .actual-panel .jy-deck-frame[data-pos=first] .jy-photo-mid {
     transform:translate3d(calc(9px - var(--drag-next,0) * 7px + var(--drag-prev,0) * 2px),calc(var(--drag-next,0) * -2px),0)
       scale(calc(.92 + var(--drag-next,0) * .05))

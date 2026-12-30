@@ -240,6 +240,17 @@ async function checkNoOverflow(tab, label) {
   await tab.waitForTimeout(120);
   assert.ok(posterHits.includes("1") && posterHits.includes("3") && posterHits.includes("4"),
     "相邻封面未预加载: " + JSON.stringify(posterHits));
+  const deckWidth=await tab.locator(".jy-deck").evaluate(el=>el.clientWidth);
+  assert.ok(deckWidth>=310,"批量封面过小 "+deckWidth);
+  const zoom=tab.getByRole("button",{name:"放大封面"});
+  await zoom.click();
+  const viewer=tab.getByRole("dialog",{name:"封面预览"});
+  await viewer.waitFor();
+  await viewer.getByRole("button",{name:"完整显示"}).click();
+  assert.equal(await viewer.locator(".jy-view-scroll").getAttribute("data-zoom"),"false");
+  await tab.keyboard.press("Escape");
+  await viewer.waitFor({state:"hidden"});
+  assert.equal(await tab.locator(".jy-deck-frame").getAttribute("data-pos"),"first");
   await checkNoOverflow(tab, "批量主卡 385 亮色");
   await tab.screenshot({ path: path.join(shotDir, "verify-01-batch-main-385-light.png") });
 

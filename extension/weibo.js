@@ -102,7 +102,11 @@
       const poster=asset(info.page_pic?.url||info.page_pic||media.poster,true);
       const result=variants(target,{info,media,title,poster,duration:num(media.duration||info.duration),
         id:oidPattern.test(id)?id:String(post.idstr||post.mid||post.id||target.id)});
-      if(result)return result;
+      if(result){
+        const large=asset(media.big_pic_info?.pic_big?.url,true);
+        if(large)result.posterLarge=large;
+        return result;
+      }
       if(oidPattern.test(id) && (info.type==="video"||media.media_type==="video"||id.startsWith("1034:")))
         return {tv:id};
     }

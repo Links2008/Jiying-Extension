@@ -1135,7 +1135,7 @@
     else if (batch.canSubmitCurrent) summaryParts.push("可直接下载当前项");
     else if (!submittedCount) summaryParts.push("请勾选要下载的视频");
     if (totalSize) summaryParts.push(totalSize);
-    if (unparsedSelected.length > failedSelected.length) summaryParts.push((unparsedSelected.length - failedSelected.length) + " 个待解析");
+    if (unparsedSelected.length !== selected.length && unparsedSelected.length > failedSelected.length) summaryParts.push((unparsedSelected.length - failedSelected.length) + " 个待解析");
     if (failedSelected.length > 0 && !retryOnly) summaryParts.push(failedSelected.length + " 项失败");
     if (submittedCount > 0) summaryParts.push(submittedCount + " 个已入队");
 
@@ -1214,14 +1214,19 @@
       }
     };
 
+    const inlineSummary=!busy && !message && !notice && !(readySelected.length && unparsedSelected.length);
     return h("section", { className: "jy-list jy-batch-card", "aria-label": "批量选择" },
       /* 顶部栏：批次标题与返回单条 */
       h("div", { className: "jy-row jy-batch-head" },
         h("strong", {title:playlist?.title || title}, playlist?.heading && playlist.title && playlist.title!==title ? title+" · "+playlist.title : title),
-        h("button", { type: "button", className: "jy-link-btn", disabled: busy, onClick: close }, "返回单条")),
+        h("button", { type: "button", className: "jy-link-btn", disabled: busy, onClick: close },
+          h(globalThis.JiyingWorkspace.Icon,{React,name:"back",size:14}),"返回单条")),
 
       /* 桌面端同款：叠放封面翻片器 + 悬停箭头 + 左下角选片/选集胶囊 */
       h("div", { className: "jy-deck-frame", "data-pos": deckPos },
+        /^https?:\/\//i.test(currentRow.poster || "") && !failedCovers[currentRow.poster] && h(globalThis.JiyingWorkspace.CoverZoom,{
+          React, url:currentRow.poster, title:currentRow.title, key:currentRow.poster
+        }),
         h("div", {
           ref: deckRef,
           className: "jy-deck",
@@ -1280,13 +1285,13 @@
         h("h3", { className: "jy-batch-title", title: currentRow.title }, currentRow.title),
         h("div", { className: "jy-batch-meta" }, metaParts.join("  ·  ")),
         h("div", { className: "jy-row jy-quality-head" },
-          h("span", { className: "jy-quality-label" }, "分辨率",
+          h("span", { className: "jy-quality-label" }, "画质",
             currentRow.ready && activeFormat && qualityDetail(activeFormat) &&
               h("small", { className: "jy-quality-info" }, qualityDetail(activeFormat))),
           !currentRow.direct && openOne && h("button", {
             type: "button", className: "jy-link-btn", disabled: busy,
             onClick: () => openOne(currentRow.url)
-          }, "单条打开")),
+          }, "单条打开",h(globalThis.JiyingWorkspace.Icon,{React,name:"arrow",size:13}))),
         currentRow.ready && activeFormat
           ? h("select", {
               className: "jy-quality-select",
@@ -1296,6 +1301,9 @@
               onChange: e => batch.setRowQuality(currentRow.url, e.target.value)
             }, ...currentRow.items.map(item => h("option", { key: item.url, value: item.url }, qualityOptionLabel(item))))
           : currentRow.probing ? h("div",{className:"jy-ghost jy-ghost-quality",role:"status","aria-label":"正在读取画质"})
+          : !busy && !currentRow.added && !currentRow.error && !currentRow.probeFailed && !currentRow.submitFailed
+          ? h("button",{type:"button",className:"jy-read-quality",onClick:()=>batch.probeOne(currentRow.url)},
+              "读取本条画质",h(globalThis.JiyingWorkspace.Icon,{React,name:"arrow",size:16}))
           : h("div", { className: "jy-current-notice" },
               h("span", { className: currentRow.probeFailed || currentRow.submitFailed ? "jy-fail" : "" },
                 currentRow.error || currentRow.status || "待解析"),
@@ -1316,7 +1324,8 @@
             disabled: busy || currentRow.added,
             onChange: e => batch.patch(currentRow.url, { checked: e.target.checked })
           }),
-          h("span", null, currentRow.added ? "已入队" : currentRow.checked ? "已选中" : "选中此片")),
+          h("span", null, currentRow.added ? "已入队" : "选中本条")),
+        inlineSummary && h("span",{className:"jy-selection-count",role:"status"},summaryParts.join("  ·  ")),
         mode === "probe"
           ? h("button", { type: "button", className: "jy-pill-btn", onClick: batch.stop }, "停止解析")
           : !busy && readySelected.length > 0 && unparsedSelected.length > 0 && h("button", {
@@ -1324,14 +1333,14 @@
               onClick: () => batch.probeSelected()
             }, retryOnly ? "重试失败项（" + failedSelected.length + "）" : "解析剩余项")),
 
-      h("div", {
+      !inlineSummary && h("div", {
         className: !pickerOpen && notice ? "jy-batch-summary jy-batch-notice" : "jy-batch-summary",
         role: "status"
       }, (!pickerOpen && notice) || message || summaryParts.join("  ·  ")),
 
       mode !== "submit" && unparsedSelected.length > 0 && h("button", {
         type:"button", className:"jy-enqueue-all", onClick:backgroundAll
-      }, "后台解析并下载所选（" + selected.length + "）"),
+      }, h(globalThis.JiyingWorkspace.Icon,{React,name:"save",size:16}),"后台解析并下载所选（" + selected.length + "）"),
       /* 播放列表截断与补充说明 */
       playlist && ((!playlist.heading && playlist.title) || playlist.truncated || playlist.fromPage > 0 || playlist.skipped > 0) &&
         h("div", { className: "jy-playlist-title" },

@@ -60,30 +60,6 @@
   to { transform: translateY(6px); opacity: 0; }
 }
 
-/* 筛选选项共用一块高亮。宽度随侧栏改变，快速切换时从当前位置平移。 */
-.actual-panel .single-filter {
-  grid-template-columns:repeat(var(--filter-count),minmax(0,1fr));
-  position:relative;
-  isolation:isolate;
-  padding:0;
-  border:0;
-  margin:0 0 12px;
-}
-.actual-panel .single-filter::before {
-  content:"";
-  position:absolute;
-  inset:0 auto 0 0;
-  width:calc((100% + 4px)/var(--filter-count) - 4px);
-  pointer-events:none;
-  z-index:-1;
-  box-sizing:border-box;
-  border-radius:8px;
-  background:var(--tint);
-  border:1px solid var(--edge);
-  transform:translateX(calc(var(--filter-index) * (100% + 4px)));
-}
-.actual-panel .single-filter>button.selected {background:transparent;border-color:transparent;}
-.actual-panel .single-filter>button {padding-inline:3px;}
 .actual-panel .single-search {
   margin:0;
   padding:0 10px;
@@ -122,8 +98,5 @@
 .actual-panel .single-task-actions {flex-wrap:wrap;}
 .actual-panel>.modal-backdrop>.modal {overflow:hidden;}
 @media (prefers-reduced-motion:no-preference) {
-  :root:not([data-input=keyboard]) .actual-panel .single-filter::before {
-    transition:transform 250ms var(--jy-nav-curve,cubic-bezier(.22,1,.36,1));
-  }
   .actual-panel .single-search {transition:border-color 150ms ease,box-shadow 150ms ease;}
 }
