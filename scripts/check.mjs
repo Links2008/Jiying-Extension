@@ -14,7 +14,7 @@ const node=process.execPath;
 const python=process.env.PYTHON || (win?"py":"python3");
 const pyArgs=!process.env.PYTHON && win?["-3"]:[];
 const env={...process.env,PYTHONUTF8:"1"};
-for(const key of ["LIVE","LIVE_COMPONENTS","FROM_VERSION","STARTUP_HOT","AUTO_HOT","TOOLBAR_HOT","BUSY_HOT","FAST_HOT","LEGACY_EXTENSION","TEST_EXTENSION","TEST_UPDATER"])delete env[key];
+for(const key of ["LIVE","LIVE_BILI","LIVE_COMPONENTS","FROM_VERSION","STARTUP_HOT","AUTO_HOT","TOOLBAR_HOT","BUSY_HOT","FAST_HOT","LEGACY_EXTENSION","TEST_EXTENSION","TEST_UPDATER"])delete env[key];
 const run=(command,args,custom={},input)=>{
   const result=spawnSync(command,args,{env:{...env,...custom},windowsHide:true,input,
     stdio:input?["pipe","inherit","inherit"]:"inherit"});
@@ -65,7 +65,7 @@ if(flags.has("--browser")){
   run(python,[...pyArgs,"-m","zipfile","-e",archive,extracted]);
   Object.assign(env,{TEST_EXTENSION:join(extracted,"即影插件"),TEST_UPDATER:extracted,JIYING_QA:qa,AUDIO_FIXTURE:"1"});
   const series=[
-    ["panel-motion"],["batch-panel"],["batch-background"],["queue-files"],
+    ["panel-motion"],["batch-panel"],["batch-background"],["tools-collections"],["queue-files"],
     ["updates-panel"],["studio"],["current-page"],["bili-tracks"],["browser"],["speed"]
   ];
   if(win) {

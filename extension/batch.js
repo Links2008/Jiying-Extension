@@ -140,6 +140,8 @@
       const rows = links(value);
       if (rows.length !== 1) return "";
       const url = new URL(rows[0].url);
+      const bili = globalThis.JiyingBiliLists?.parse(url);
+      if (bili) return bili.href;
       if (url.port || !/^(?:(?:www|m|music)\.youtube\.com|youtube\.com|youtu\.be|(?:www\.)?youtube-nocookie\.com)$/.test(url.hostname) ||
           !url.searchParams.has("list")) return "";
       return url.href;
@@ -157,6 +159,10 @@
       if (url.username || url.password) throw Error("请移除链接里的用户名和密码。");
       if (cloud.test(url.hostname)) throw Error("请从「网盘」打开分享，视频链接和网盘分享请分开添加。");
       url.hash = "";
+      const list = globalThis.JiyingBiliLists?.parse(url);
+      const weibo=globalThis.JiyingWeibo?.parse(url);
+      if(weibo)url=new URL(weibo.url);
+      if (list) url = new URL(list.href);
       const match = playingSites.test(url.hostname) && url.pathname.match(/^\/(?:s\/)?video\/(BV[\da-zA-Z]{10}|av\d+)\/?$/);
       if (match) {
         const index = url.searchParams.get("p") || "1";
@@ -407,7 +413,7 @@
   }
 
   function siteLabel(url, source) {
-    const map = { bilibili: "哔哩哔哩", youtube: "YouTube", x: "X", vimeo: "Vimeo", reddit: "Reddit", dailymotion: "Dailymotion", kuaishou: "快手", ixigua: "西瓜视频", hls: "点播流" };
+    const map = { weibo:"微博", bilibili: "哔哩哔哩", youtube: "YouTube", x: "X", vimeo: "Vimeo", reddit: "Reddit", dailymotion: "Dailymotion", kuaishou: "快手", ixigua: "西瓜视频", hls: "点播流" };
     if (source && map[source]) return map[source];
     try {
       const host = new URL(url).hostname.replace(/^www\./, "");
@@ -460,6 +466,7 @@
       index: index + 1,
       url: raw.url,
       title: raw.title,
+      listTitle: raw.listTitle || "",
       poster: raw.poster || "",
       duration: Number(raw.duration) || 0,
       source: raw.source || "",
@@ -578,10 +585,10 @@
       setMessage("");
       setNotice("");
       setPickerOpen(false);
-      const previous = new Map(keep ? rowsRef.current.map(r => [r.url, r]) : []);
+      const previous = new Map(keep ? (options.previous || rowsRef.current).map(r => [r.url, r]) : []);
       const fresh = entries.map((entry, idx) => {
         const kept = previous.get(entry.url);
-        return kept ? { ...kept, index: idx + 1 } : buildEntry(entry, idx, initial);
+        return kept ? { ...kept, probing: false, index: idx + 1 } : buildEntry(entry, idx, initial);
       });
       rowsRef.current = fresh;
       setRows(fresh);
@@ -658,8 +665,9 @@
               probeFailed: false,
               submitFailed: false,
               error: "",
-              title: chosen.name || result.title || row.title,
-              poster: chosen.poster || result.poster || row.poster,
+              // 空间合集可能有专用标题和封面，读取正片画质后保留列表里的名称与 HTTPS 封面。
+              title: row.listTitle || chosen.name || result.title || row.title,
+              poster: (row.listTitle && row.poster) || chosen.poster || result.poster || row.poster,
               duration: Number(chosen.duration || result.duration || row.duration) || 0,
               source: chosen.source || row.source,
               items: ranked,
@@ -831,7 +839,7 @@
   }
 
   /* 桌面端同款无封面深蓝播放图标占位（纯 CSS 渐变底，避免重复 SVG 渐变 ID）。 */
-  function CoverPhoto({ React, url, failedMap, onFail }) {
+  function CoverPhoto({ React, url, failedMap, onFail, pending }) {
     const h = React.createElement;
     const valid = /^https?:\/\//i.test(url || "") && !failedMap[url];
     const [loadedUrl, setLoadedUrl] = React.useState(() => valid && loadedCovers.has(url) ? url : "");
@@ -851,6 +859,8 @@
     }, [valid, url]);
 
     return h("div", { className: "jy-cover-media" },
+      ((valid && loadedUrl !== url && !loadedCovers.has(url)) || (!url && pending)) &&
+        h("i", {className:"jy-ghost jy-ghost-cover","aria-hidden":true}),
       h("svg", { className: "jy-cover-placeholder", viewBox: "0 0 256 144", "aria-hidden": "true" },
         h("rect", { x: "113", y: "61", width: "30", height: "22", rx: "5", fill: "none", stroke: "rgba(255,255,255,.78)", strokeWidth: "2" }),
         h("path", { d: "M125 66.5 L133.5 72 L125 77.5 Z", fill: "rgba(255,255,255,.92)" })),
@@ -1207,7 +1217,7 @@
     return h("section", { className: "jy-list jy-batch-card", "aria-label": "批量选择" },
       /* 顶部栏：批次标题与返回单条 */
       h("div", { className: "jy-row jy-batch-head" },
-        h("strong", null, title),
+        h("strong", {title:playlist?.title || title}, playlist?.heading && playlist.title && playlist.title!==title ? title+" · "+playlist.title : title),
         h("button", { type: "button", className: "jy-link-btn", disabled: busy, onClick: close }, "返回单条")),
 
       /* 桌面端同款：叠放封面翻片器 + 悬停箭头 + 左下角选片/选集胶囊 */
@@ -1243,7 +1253,7 @@
               className: "jy-photo jy-photo-front",
               "data-flip": flipState.dir > 0 ? "next" : flipState.dir < 0 ? "prev" : "idle"
             },
-              h(CoverPhoto, { React, url: currentRow.poster, failedMap: failedCovers, onFail: markCoverFailed }),
+              h(CoverPhoto, { React, url: currentRow.poster, pending:currentRow.probing, failedMap: failedCovers, onFail: markCoverFailed }),
               currentRow.added && h("span", { className: "jy-photo-badge" }, "已入队"))),
           count > 1 && h("div", { className: "jy-deck-arrows" },
             h("button", {
@@ -1285,6 +1295,7 @@
               value: activeFormat.url,
               onChange: e => batch.setRowQuality(currentRow.url, e.target.value)
             }, ...currentRow.items.map(item => h("option", { key: item.url, value: item.url }, qualityOptionLabel(item))))
+          : currentRow.probing ? h("div",{className:"jy-ghost jy-ghost-quality",role:"status","aria-label":"正在读取画质"})
           : h("div", { className: "jy-current-notice" },
               h("span", { className: currentRow.probeFailed || currentRow.submitFailed ? "jy-fail" : "" },
                 currentRow.error || currentRow.status || "待解析"),
@@ -1322,11 +1333,12 @@
         type:"button", className:"jy-enqueue-all", onClick:backgroundAll
       }, "后台解析并下载所选（" + selected.length + "）"),
       /* 播放列表截断与补充说明 */
-      playlist && (playlist.title || playlist.truncated || playlist.fromPage > 0 || playlist.skipped > 0) &&
+      playlist && ((!playlist.heading && playlist.title) || playlist.truncated || playlist.fromPage > 0 || playlist.skipped > 0) &&
         h("div", { className: "jy-playlist-title" },
-          playlist.title && h("strong", null, playlist.title),
+          !playlist.heading && playlist.title && h("strong", null, playlist.title),
           playlist.truncated && h("p", { className: "jy-fail" }, rows.length >= 500
             ? "已达到 500 项上限。"
+            : playlist.heading ? playlist.reason || "列表尚未读完，请稍后重新读取。"
             : "可能还有更多视频。在原播放列表页向下滚动后，可重新读取已加载的条目。"),
           playlist.fromPage > 0 && h("p", { className: "jy-hint" }, "含当前页面补充的 " + playlist.fromPage + " 项。"),
           playlist.truncated && rows.length < 500 && h("button", { type: "button", className: "jy-link-btn", disabled: busy, onClick: reload }, "重新读取列表"),

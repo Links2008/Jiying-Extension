@@ -7,6 +7,7 @@
   const defaults = { batchConcurrency: 3, folder: "即影", numbered: false, completionNotifications: false,
     accent:"blue", glass: 100, motion: true, autoParse: false, preferredQuality: 0 };
   const paths = {
+    tools:"M5 3h4q1 0 1 1v5q0 1-1 1H4q-1 0-1-1V5q0-2 2-2ZM15 3h4q2 0 2 2v4q0 1-1 1h-5q-1 0-1-1V4q0-1 1-1ZM4 14h5q1 0 1 1v5q0 1-1 1H5q-2 0-2-2v-4q0-1 1-1Zm10 3.5h7M17.5 14v7",
     list: "M4 5h2M10 5h10M4 12h2M10 12h10M4 19h2M10 19h10",
     trim:"M9 9l11 11M9 15L20 4M9 6a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z",
     engine: "M3 4h18v13H3zM8 21h8M12 17v4M10 8l5 2.5-5 2.5z",
@@ -258,5 +259,44 @@
         !row.audioOnly && info.available && h(JiyingClip.Editor,{React,info,range:row.clip,change:clip=>patch({clip})})));
   }
 
-  globalThis.JiyingWorkspace={Track,BatchMedia,Icon,Importer,Options,Fold,QueueTools,useOptions,terminal,active};
+  function Tools({React,access,submit,notify,openComponent}) {
+    const h=React.createElement;
+    const [importing,showImporter]=React.useState(false);
+    const items=[
+      ["list","批量添加","从链接、文件或标签页导入",()=>showImporter(true)],
+      ["cloud","网盘","查看分享，选择文件下载",()=>openComponent("pan",access.current?.text)],
+      ["engine","桌面引擎","用电脑上的即影解析和下载",()=>openComponent("engine",access.current?.text)],
+      ["trim","本地工具","截取片段、修补画面或提取音频",()=>chrome.tabs.create({url:chrome.runtime.getURL("studio.html")}).catch(e=>notify(e.message,true))]
+    ];
+    return h("section",{className:"jy-tools","aria-label":"小工具"},
+      h("div",{className:"single-view-heading"},h("h2",null,"小工具")),
+      h("div",{className:"jy-tool-list"},items.map(([name,label,hint,action])=>
+        h("button",{key:name,type:"button",className:"jy-tool-item","data-icon":name,onClick:action,"aria-label":label,
+            "aria-describedby":"jy-tip-"+name},
+          h("span",{className:"jy-tool-icon"},h(Icon,{React,name,size:21})),
+          h("span",{className:"jy-tool-text"},h("strong",null,label),h("small",{id:"jy-tip-"+name},hint)),
+          h(Icon,{React,name:"arrow",size:17})))),
+      importing && h(Importer,{React,initial:access.current?.text,notify,close:()=>showImporter(false),
+        submit:value=>{if(submit(value))showImporter(false);}}));
+  }
+
+  function Skeleton({React,kind}) {
+    const h=React.createElement;
+    const collection=kind==="collection", component=kind==="component";
+    const label=collection?"正在读取列表":component?"正在连接本机组件":"正在解析视频";
+    const bar=shape=>h("i",{className:"jy-ghost jy-ghost-"+shape});
+    return h("div",{className:"jy-skeleton jy-skeleton-"+kind,role:"status","aria-busy":true,"aria-label":label},
+      h("div",{className:"jy-skeleton-heading","aria-hidden":true},bar("caption"),bar("pill")),
+      collection && h("div",{className:"jy-skeleton-deck","aria-hidden":true},bar("rear"),bar("front")),
+      !component && h("div",{className:"jy-skeleton-media","aria-hidden":true},
+        !collection && bar("thumb"),
+        h("div",null,bar("title"),bar("meta"))),
+      !component && h("div",{className:"jy-skeleton-field","aria-hidden":true},bar("caption")),
+      Array.from({length:collection?1:3},(_,index)=>
+        h("div",{className:"jy-skeleton-row","aria-hidden":true,key:index},
+          !component && !collection && bar("radio"),bar("option"),bar("size"))),
+      collection && h("div",{className:"jy-skeleton-heading","aria-hidden":true},bar("meta"),bar("pill")));
+  }
+
+  globalThis.JiyingWorkspace={Tools,Skeleton,Track,BatchMedia,Icon,Importer,Options,Fold,QueueTools,useOptions,terminal,active};
 })();

@@ -445,7 +445,19 @@
     }, React.createElement("span", { "aria-hidden": true }), label);
   }
 
-  function Section({ React, update, active }) {
+  function Section({ React, update, active, show, setShow }) {
+    const h=React.createElement;
+    const current=chrome.runtime.getManifest().version_name || chrome.runtime.getManifest().version;
+    return h("div",{className:"jy-update-entry"},
+      h("button",{type:"button",className:"jy-check-only",title:"当前版本 "+current,"aria-haspopup":"dialog",
+        onClick:()=>{
+          setShow(true);
+          if(!update.state.hotState?.stage && !update.pending)update.run("check");
+        }},"检查更新"),
+      show && h(UpdateDialog,{React,update,active,close:()=>setShow(false)}));
+  }
+
+  function UpdateDialog({ React, update, active, close }) {
     const h = React.createElement;
     const { state, pending, error, run, saved, speedBps = 0, markZipMissing } = update;
     const { current, release, skipped, later, lastCheck, lastTry, offline, offlineReason, zipStatus, zipError, zipCanResume, loaded, hotHost, hotState, autoHotUpdate, justUpdated } = state;
@@ -475,9 +487,12 @@
       setCopied(false);
     }, [version, release?.sha256, saved?.id]);
 
-    React.useEffect(() => {
-      if (state.badge) document.querySelector(".jy-updates")?.scrollIntoView({ block: "nearest" });
-    }, []);
+    const dialog=React.useRef(null);
+    React.useLayoutEffect(()=>{
+      const el=dialog.current;
+      el.showModal();
+      return ()=>el.close();
+    },[]);
 
     React.useEffect(() => () => {
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
@@ -635,8 +650,16 @@
       : hotState?.bytesReceived > 0 ? "已下载 " + formatBytes(hotState.bytesReceived) : "";
     const hotSpeedText = formatSpeed(hotState?.speed || 0);
 
-    return h("section", { className: "single-setting-section jy-updates", "aria-label": "关于即影" },
-      h("h3", null, "关于即影"),
+    return h("dialog", { ref:dialog, className:"jy-import jy-updates", "aria-label":"检查更新",onCancel:close,
+      onClick:e=>{
+        if(e.target!==dialog.current)return;
+        const rect=dialog.current.getBoundingClientRect();
+        if(e.clientX<rect.left || e.clientX>rect.right || e.clientY<rect.top || e.clientY>rect.bottom)close();
+      } },
+      h("div",{className:"jy-box-head"},
+        h("h3",null,"检查更新"),
+        h("button",{type:"button","aria-label":"关闭更新",onClick:close},
+          h(globalThis.JiyingWorkspace.Icon,{React,name:"close",size:18}))),
       justUpdated && h("div", { className: "jy-updated-banner", role: "status" },
         h("div", { className: "jy-updated-copy" },
           StatusIcon(h, "check"),
@@ -648,57 +671,12 @@
           h("div", { className: "jy-status " + statusTone, "aria-live": "polite" },
             isLatest && StatusIcon(h, "check"),
             h("span", null, statusText))),
-        button(pending === "check" ? "检查中…" : "检查更新", check, "outline jy-check-btn", !!pending || hotRunning)),
+        button(pending === "check" ? "检查中…" : "重新检查", check, "outline jy-check-btn", !!pending || hotRunning)),
       offline && pending !== "check" && h("div", { className: "jy-offline-bar", role: "status" },
         h("div", { className: "jy-offline-copy" },
           h("strong", null, offlineReason || "无法连接 GitHub"),
           h("span", null, lastCheck ? "上次成功检查 " + formatCheckTime(lastCheck) : "尚未成功获取更新记录")),
         button("一键重试", check, "outline jy-retry-btn", !!pending || hotRunning)),
-      h("div", { className: "jy-line jy-auto" },
-        h("div", null,
-          "自动检查更新",
-          h("div", { className: "jy-status" }, checkTimeText)),
-        h("button", {
-          type: "button",
-          role: "switch",
-          "aria-checked": state.auto,
-          "aria-label": "自动检查更新",
-          disabled: busy || hotRunning,
-          className: "jy-switch",
-          onClick: () => run("auto", { enabled: !state.auto })
-        }, h("span"))),
-      !hotReady && loaded && h("div", { className: "jy-host-hint" },
-        h("strong", null, "启用一键更新"),
-        h("p", null, hotHost?.reason || "Windows 用户可双击安装包内的「启用一键热更新.cmd」，以后直接在侧栏更新。"),
-        button("重新检测助手", () => run("hot-status"), "link", busy)),
-      hotReady && h("div", { className: "jy-line jy-auto" },
-        h("div", null, "工具栏单击更新",
-          h("div", { className: "jy-status" }, state.toolbarUpdate ? "图标显示“更新”时单击安装，右键可打开侧栏" : "单击工具栏图标始终打开侧栏")),
-        h("button", { type: "button", role: "switch", "aria-checked": state.toolbarUpdate,
-          "aria-label": "工具栏单击更新", disabled: busy || hotRunning, className: "jy-switch",
-          onClick: () => run("toolbar", { enabled: !state.toolbarUpdate }) }, h("span"))),
-      hotReady && hotHost.prefetch && h("div", { className: "jy-line jy-auto" },
-        h("div", null, "自动下载更新包",
-          h("div", { className: "jy-status" }, state.prefetched ? version + " 已预下载并校验" :
-            hotState?.prefetching ? "正在预下载" + (hotState.prefetchPercent > 0 ? " · " + hotState.prefetchPercent + "%" : "…") :
-            !state.auto ? "开启自动检查后生效" : state.prefetchFailure ? "预下载失败，仍可点立即更新" :
-            state.autoPrefetch ? "发现新版时提前下载，安装前再次校验" : "点击更新时再下载")),
-        h("button", { type: "button", role: "switch", "aria-checked": state.autoPrefetch,
-          "aria-label": "自动下载更新包", disabled: busy || hotRunning, className: "jy-switch",
-          onClick: () => run("auto-prefetch", { enabled: !state.autoPrefetch }) }, h("span"))),
-      hotReady && h("div", { className: "jy-line jy-auto" },
-        h("div", null,
-          "空闲时自动热更新",
-          h("div", { className: "jy-status" }, state.auto ? "传输、导出和编辑结束后自动安装并重载" : "开启自动检查后生效")),
-        h("button", {
-          type: "button",
-          role: "switch",
-          "aria-checked": !!autoHotUpdate,
-          "aria-label": "空闲时自动热更新",
-          disabled: busy || hotRunning,
-          className: "jy-switch",
-          onClick: () => run("auto-hot", { enabled: !autoHotUpdate })
-        }, h("span"))),
       release && !open && button("查看 " + version + " 更新内容", () => expand(true), "link"),
       release && open && h("div", { className: "jy-release" },
         h("div", { className: "jy-line" },
@@ -846,9 +824,56 @@
             ? button("恢复此版本提醒", () => run("restore", { version }), "link")
             : button("跳过此版本", () => { expand(false); run("skip", { version }); }, "link"),
           button("稍后提醒", () => { expand(false); run("later", { version }); }, "link"))),
-      h("div", { className: "jy-foot" },
+      h("details",{className:"jy-update-prefs"},
+        h("summary",null,"更新偏好"),
+        h("div", { className: "jy-line jy-auto" },
+          h("div", null,
+            "自动检查更新",
+            h("div", { className: "jy-status" }, checkTimeText)),
+          h("button", {
+            type: "button",
+            role: "switch",
+            "aria-checked": state.auto,
+            "aria-label": "自动检查更新",
+            disabled: busy || hotRunning,
+            className: "jy-switch",
+            onClick: () => run("auto", { enabled: !state.auto })
+          }, h("span"))),
+        !hotReady && loaded && h("div", { className: "jy-host-hint" },
+          h("strong", null, "启用一键更新"),
+          h("p", null, hotHost?.reason || "Windows 用户可双击安装包内的「启用一键热更新.cmd」，以后直接在侧栏更新。"),
+          button("重新检测助手", () => run("hot-status"), "link", busy)),
+        hotReady && h("div", { className: "jy-line jy-auto" },
+          h("div", null, "工具栏单击更新",
+            h("div", { className: "jy-status" }, state.toolbarUpdate ? "图标显示“更新”时单击安装，右键可打开侧栏" : "单击工具栏图标始终打开侧栏")),
+          h("button", { type: "button", role: "switch", "aria-checked": state.toolbarUpdate,
+            "aria-label": "工具栏单击更新", disabled: busy || hotRunning, className: "jy-switch",
+            onClick: () => run("toolbar", { enabled: !state.toolbarUpdate }) }, h("span"))),
+        hotReady && hotHost.prefetch && h("div", { className: "jy-line jy-auto" },
+          h("div", null, "自动下载更新包",
+            h("div", { className: "jy-status" }, state.prefetched ? version + " 已预下载并校验" :
+              hotState?.prefetching ? "正在预下载" + (hotState.prefetchPercent > 0 ? " · " + hotState.prefetchPercent + "%" : "…") :
+              !state.auto ? "开启自动检查后生效" : state.prefetchFailure ? "预下载失败，仍可点立即更新" :
+              state.autoPrefetch ? "发现新版时提前下载，安装前再次校验" : "点击更新时再下载")),
+          h("button", { type: "button", role: "switch", "aria-checked": state.autoPrefetch,
+            "aria-label": "自动下载更新包", disabled: busy || hotRunning, className: "jy-switch",
+            onClick: () => run("auto-prefetch", { enabled: !state.autoPrefetch }) }, h("span"))),
+        hotReady && h("div", { className: "jy-line jy-auto" },
+          h("div", null,
+            "空闲时自动热更新",
+            h("div", { className: "jy-status" }, state.auto ? "传输、导出和编辑结束后自动安装并重载" : "开启自动检查后生效")),
+          h("button", {
+            type: "button",
+            role: "switch",
+            "aria-checked": !!autoHotUpdate,
+            "aria-label": "空闲时自动热更新",
+            disabled: busy || hotRunning,
+            className: "jy-switch",
+            onClick: () => run("auto-hot", { enabled: !autoHotUpdate })
+          }, h("span"))),
+        h("div", { className: "jy-foot" },
         h("a", { href: "https://github.com/Links2008/Jiying-Extension/releases", target: "_blank", rel: "noreferrer" }, "历史版本 ↗"),
-        h("span", null, "仅从 GitHub 检查和下载更新")));
+        h("span", null, "仅从 GitHub 检查和下载更新"))));
   }
 
   globalThis.JiyingUpdates = {

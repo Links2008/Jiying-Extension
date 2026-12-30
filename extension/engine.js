@@ -59,7 +59,7 @@
     return [f.name||f.id,f.fps>=48?Math.round(f.fps)+" fps":"",f.ext?.toUpperCase(),
       f.size>0 ? (f.approx?"约 ":"")+JiyingBatch.formatBytes(f.size) : ""].filter(Boolean).join(" · ");
   }
-  function Engine({React,text,send,back,notify,showTasks,preferredQuality}) {
+  function Engine({React,text,send,back,backLabel,notify,showTasks,preferredQuality}) {
     const h=React.createElement,model=ui.useComponent(React,"engine",send);
     const {busy,run,data,request,fail}=model;
     const [raw,input]=React.useState(text||""), [list,load]=React.useState([]),[focus,focusOn]=React.useState(0);
@@ -117,7 +117,7 @@
     const checkbox=(name,checked,onChange,disabled=false)=>h("label",null,
       h("input",{type:"checkbox",disabled:disabled||!!busy,checked,onChange:e=>onChange(e.target.checked)}),name);
     const act=(op,item)=>run("正在更新…",async()=>model.put(await request(op,{id:item.id})));
-    return h(ui.ComponentPage,{React,model,kind:"engine",title:"桌面引擎",back},data && h(React.Fragment,null,
+    return h(ui.ComponentPage,{React,model,kind:"engine",title:"桌面引擎",back,backLabel},data && h(React.Fragment,null,
       h("div",{className:"jy-native-block"},
         h("div",{className:"jy-native-line"},h("h3",null,"视频与选集"),h("button",{onClick:()=>add(true),disabled:!!busy},"批量导入")),
         h("textarea",{rows:2,disabled:!!busy,placeholder:"粘贴一个或多个作品链接",value:raw,"aria-label":"桌面引擎链接",onChange:e=>updateRaw(e.target.value),spellCheck:false}),

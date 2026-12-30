@@ -264,7 +264,7 @@ function Ly({ task: t, inspection }) {
     ],
   });
 }
-function br({ history = false, driveCounts, viewDrive, goParse: t, tasks: l, refresh: e, notify: a, error: n, loading: u, filter:i, setFilter:c, query:f, setQuery:s }) {
+function br({ history = false, browseHistory, driveCounts, viewDrive, goParse: t, tasks: l, refresh: e, notify: a, error: n, loading: u, filter:i, setFilter:c, query:f, setQuery:s }) {
   const [inspection,setInspection]=Rt.useState(null);
   const searchRef=Rt.useRef(null);
   let [v, g] = (0, Rt.useState)(null),
@@ -400,7 +400,13 @@ function br({ history = false, driveCounts, viewDrive, goParse: t, tasks: l, ref
               (0, w.jsxs)("span", { children: ["共 ", Sl.length, " 项"] }),
             ],
           }),
-          (0, w.jsx)(sn, { icon: "rotate-clockwise", label: "刷新任务", onClick: e, disabled: u }),
+          (0,w.jsxs)("div",{className:"jy-queue-shortcuts",children:[
+            (0,w.jsxs)("button",{type:"button",className:"jy-queue-link",onClick:browseHistory,
+              "aria-label":history?"返回队列":"下载记录",children:[
+                (0,w.jsx)(globalThis.JiyingWorkspace.Icon,{React:Rt,name:history?"back":"history",size:16}),
+                history?"返回队列":"下载记录"]}),
+            (0, w.jsx)(sn, { icon: "rotate-clockwise", label: "刷新任务", onClick: e, disabled: u }),
+          ]}),
         ],
       }),
       (0, w.jsx)("div", {
@@ -745,8 +751,9 @@ function safeHttpsPoster(value) {
   const normalized = raw.startsWith("//") ? "https:" + raw : raw.replace(/^http:\/\//i, "https://");
   return /^https:\/\//i.test(normalized) ? normalized : "";
 }
-function pr({ select: t, selectedUrl: l, invalidate: e, batch, audioOnly, options, notify, openPan, openEngine, backgroundAll }) {
+function pr({ select: t, selectedUrl: l, invalidate: e, batch, audioOnly, options, notify, openPan, toolAccess, backgroundAll }) {
   const [importing,setImporting]=Yt.useState(false);
+  const [loadingKind,setLoadingKind]=Yt.useState("single");
   const [intro,setIntro]=Yt.useState("");
   const [track,setTrack]=Yt.useState(0);
   const ui = globalThis.JiyingWorkspace;
@@ -763,6 +770,7 @@ function pr({ select: t, selectedUrl: l, invalidate: e, batch, audioOnly, option
     d = (0, Yt.useRef)({ select: t, invalidate: e });
   d.current = { select: t, invalidate: e };
   const page=(0,Yt.useRef)(null);
+  Yt.useImperativeHandle(toolAccess,()=>({text:u,busy:c || batch.busy,submit:value=>{R(value);N(value);}}));
   // 只结束本侧栏发起的读取，延迟送达的停止消息不能打断新的页面。
   function detach() {
     const previous=page.current;
@@ -877,13 +885,27 @@ function pr({ select: t, selectedUrl: l, invalidate: e, batch, audioOnly, option
     ((M.current = !0), (r.current = "pending"), f(!0), v(""), h(), n({ items: [] }));
     try {
       const entries = globalThis.JiyingBatch.links(b);
+      setLoadingKind(entries.length>1 || globalThis.JiyingBatch.playlistLink(b) && (!P1(entries[0]?.url) || expandList) ? "collection":"single");
       if (entries.length > 1) {
         r.current = "batch";
         const needsWeb = entries.some(row => !/\.(?:mp4|m4v|webm|mov|mkv|flv|mp3|m4a|wav|ogg|flac|aac)$/i.test(new URL(row.url).pathname));
         if (needsWeb && !(await chrome.permissions.request({origins:["http://*/*","https://*/*"]})))
           throw Error("需要网页访问权限才能解析所选作品。");
         if (st!==m.current) return;
-        batch.start(entries, "批量下载", { collection: false, autoProbe: true, granted: true });
+        if(entries.some(row=>globalThis.JiyingBiliLists.parse(row.url))) {
+          const merged=new Map();
+          for(const entry of entries) {
+            const list=globalThis.JiyingBiliLists.parse(entry.url);
+            const group=list ? await pl("resolve-playlist",{url:list.href}) : {entries:[entry]};
+            if(st!==m.current)return;
+            if(group.truncated)throw Error((group.reason || "合集未读完。")+"请单独粘贴该合集进行选集。");
+            for(const item of group.entries) {
+              if(list || !merged.has(item.url))merged.set(item.url,item);
+              if(merged.size>500)throw Error("展开合集后超过 500 条，请分批添加。");
+            }
+          }
+          batch.start([...merged.values()],"批量下载",{collection:true});
+        } else batch.start(entries, "批量下载", { collection: false, autoProbe: true, granted: true });
         return;
       }
       let _ = entries[0]?.url || (b.trim() ? dr(th(b.trim())) : ""),
@@ -928,17 +950,24 @@ function pr({ select: t, selectedUrl: l, invalidate: e, batch, audioOnly, option
       }
       const playlistUrl=globalThis.JiyingBatch.playlistLink(_ || gt?.url);
       if (playlistUrl && (expandList || !fl)) {
+        setLoadingKind("collection");
         const {entries,...playlist}=await pl("resolve-playlist",{url:playlistUrl});
         if (st!==m.current) return;
+        if(page.current) {
+          const [latest]=await chrome.tabs.query({active:true,currentWindow:true});
+          if(st!==m.current)return;
+          if(latest?.id!==gt.id || latest?.url!==gt.url){resetPage();return;}
+        }
         r.current="batch";
         i(playlistUrl);
         n({items:[],playlist,current:fl});
         const initial=singleSnapshot && fl ? {...singleSnapshot,url:"https://www.youtube.com/watch?v="+fl} : null;
-        batch.start(entries,"YouTube 播放列表",{keep:!!a.playlist,collection:true,initial});
+        batch.start(entries,playlist.heading || "YouTube 播放列表",{keep:!!previous,previous,collection:true,initial});
         return;
       }
       if (playlistUrl && fl && !_ && st===m.current) i(playlistUrl);
-      const supportedPage = /^https?:\/\/(?:(?:www|m|c|v|v\.m|photo|player|old|np|geo)\.)?(?:kuaishou\.com|chenzhongtech\.com|gifshow\.com|ixigua\.com|toutiao\.com\/video|vimeo\.com|reddit\.com|redd\.it|dailymotion\.com|dai\.ly|bilibili\.com\/(?:s\/)?video)(?:\/|$)/i.test(gt?.url || "");
+      const weiboPage=globalThis.JiyingWeibo.parse(gt?.url);
+      const supportedPage = !!weiboPage || /^https?:\/\/(?:(?:www|m|c|v|v\.m|photo|player|old|np|geo)\.)?(?:kuaishou\.com|chenzhongtech\.com|gifshow\.com|ixigua\.com|toutiao\.com\/video|vimeo\.com|reddit\.com|redd\.it|dailymotion\.com|dai\.ly|bilibili\.com\/(?:s\/)?video)(?:\/|$)/i.test(gt?.url || "");
       if (_ || fl || supportedPage) {
         let Zl;
         try {
@@ -947,7 +976,8 @@ function pr({ select: t, selectedUrl: l, invalidate: e, batch, audioOnly, option
             ...(V !== void 0 ? { hls: !0, title: V } : {}),
           });
         } catch (error) {
-          if (_ || !supportedPage || st !== m.current || /编号不符|未找到同一作品/.test(error.message)) throw error;
+          if (weiboPage && !_ && st===m.current)i(gt.url);
+          if (_ || weiboPage || !supportedPage || st !== m.current || /编号不符|未找到同一作品/.test(error.message)) throw error;
           const live = await beginScan();
           if (st === m.current) {r.current="live"; z(live); v(live.enabled?"公开信息不可用，已切换为读取当前页。":"页面已变化，请重新读取。");}
           return;
@@ -969,7 +999,7 @@ function pr({ select: t, selectedUrl: l, invalidate: e, batch, audioOnly, option
       if (st === m.current && previous) {
         r.current="batch";
         n(a);
-        batch.start(previous,"YouTube 播放列表",{keep:true,collection:true});
+        batch.start(previous,a.playlist?.heading || "YouTube 播放列表",{keep:true,previous,collection:true});
         v("重新读取失败，保留原来的选择。"+_.message);
       } else st === m.current && ((r.current = "draft"), v(_.message));
     } finally {
@@ -992,7 +1022,7 @@ function pr({ select: t, selectedUrl: l, invalidate: e, batch, audioOnly, option
     try {
       const url=new URL(th(u));
       if (/^https?:$/.test(url.protocol) && !url.port && !url.username && !url.password &&
-          /^(?:(?:www|m|c|v|v\.m|photo)\.)?(?:kuaishou|chenzhongtech|gifshow|ixigua|toutiao)\.com$/.test(url.hostname))
+          (globalThis.JiyingWeibo.parse(url) || /^(?:(?:www|m|c|v|v\.m|photo)\.)?(?:kuaishou|chenzhongtech|gifshow|ixigua|toutiao)\.com$/.test(url.hostname)))
         original=url.href;
     } catch { /* 保留原始的解析错误。 */ }
   }
@@ -1017,7 +1047,7 @@ function pr({ select: t, selectedUrl: l, invalidate: e, batch, audioOnly, option
       ),
     B = "";
   try {
-    B = new URL(a.pageUrl).hostname;
+    B = ft[0]?.source==="weibo" ? "微博" : new URL(a.pageUrl).hostname;
   } catch {}
   globalThis.JiyingMotion.useParse(Yt,g,M.current,batch.rows.length?"batch":X.length?(a.postAttempt||a.pageUrl||"result"):"");
   return (0, C.jsxs)("section", {
@@ -1113,17 +1143,7 @@ function pr({ select: t, selectedUrl: l, invalidate: e, batch, audioOnly, option
             (0,C.jsx)(qt,{name:"chevron-right",size:13})
           ]})
         ]}),
-      !batch.rows.length && !X.length && !c && (0,C.jsxs)("div",{className:"jy-home-tools",children:[
-        (0,C.jsxs)("button",{type:"button",onClick:()=>{setIntro(u);setImporting(true);},children:[
-          (0,C.jsx)(ui.Icon,{React:Yt,name:"list"}),"批量添加"]}),
-        (0,C.jsxs)("button",{type:"button",onClick:()=>openPan(u),children:[
-          (0,C.jsx)(ui.Icon,{React:Yt,name:"cloud"}),"网盘"]}),
-        (0,C.jsxs)("button",{type:"button",onClick:()=>openEngine(u),children:[
-          (0,C.jsx)(ui.Icon,{React:Yt,name:"engine"}),"桌面引擎"]}),
-        (0,C.jsxs)("button",{type:"button",onClick:()=>chrome.tabs.create({url:chrome.runtime.getURL("studio.html")}),children:[
-          (0,C.jsx)(ui.Icon,{React:Yt,name:"trim"}),"本地工具"]})
-      ]}),
-      !batch.rows.length && !s && u.trim() && (() => {
+      !batch.rows.length && !s && !c && u.trim() && (() => {
         try {
           if(globalThis.JiyingBatch.onlyDrive(u))return (0,C.jsx)("p",{className:"jy-hint",children:"已识别网盘分享，点解析后查看文件。"});
           const parsed = globalThis.JiyingBatch.links(u);
@@ -1148,7 +1168,7 @@ function pr({ select: t, selectedUrl: l, invalidate: e, batch, audioOnly, option
         return null;
       })(),
       s && (0, C.jsx)("p", { className: "inline-error", role: "alert", children: s }),
-      u.trim() && !batch.rows.length && (0,C.jsxs)("div",{className:"jy-parts jy-row jy-source-bar",children:[
+      u.trim() && !batch.rows.length && !c && (0,C.jsxs)("div",{className:"jy-parts jy-row jy-source-bar",children:[
         original ? (0,C.jsx)("button",{type:"button",onClick:()=>chrome.tabs.create({url:original}),children:"打开原作品"}) :
           (0,C.jsx)("span",{children:"使用其他网页的视频"}),
         (0,C.jsx)("button",{type:"button",disabled:c,onClick:()=>{i("");N("");},children:"读取当前页"})
@@ -1173,46 +1193,7 @@ function pr({ select: t, selectedUrl: l, invalidate: e, batch, audioOnly, option
           else R("");
         }
       }),
-      c &&
-        (0, C.jsxs)("div", {
-          className: "parse-placeholder",
-          role: "status",
-          "aria-label": "正在解析视频",
-          children: [
-            (0, C.jsxs)("div", {
-              className: "placeholder-heading",
-              children: [
-                (0, C.jsx)("i", { className: "skeleton placeholder-cover" }),
-                (0, C.jsxs)("div", {
-                  children: [
-                    (0, C.jsx)("i", { className: "skeleton placeholder-caption" }),
-                    (0, C.jsx)("i", { className: "skeleton placeholder-name" }),
-                    (0, C.jsx)("i", { className: "skeleton placeholder-name" }),
-                  ],
-                }),
-              ],
-            }),
-            (0, C.jsxs)("div", {
-              className: "placeholder-formats",
-              children: [
-                (0, C.jsx)("i", { className: "skeleton placeholder-section-title" }),
-                [0, 1, 2].map((b) =>
-                  (0, C.jsxs)(
-                    "div",
-                    {
-                      children: [
-                        (0, C.jsx)("i", { className: "skeleton placeholder-radio" }),
-                        (0, C.jsx)("i", { className: "skeleton placeholder-quality" }),
-                        (0, C.jsx)("i", { className: "skeleton placeholder-size" }),
-                      ],
-                    },
-                    b,
-                  ),
-                ),
-              ],
-            }),
-          ],
-        }),
+      c && (0,C.jsx)(ui.Skeleton,{React:Yt,kind:loadingKind},loadingKind),
       a.enabled &&
         (0, C.jsxs)("div", {
           className: "examples",
@@ -1272,7 +1253,7 @@ function pr({ select: t, selectedUrl: l, invalidate: e, batch, audioOnly, option
                 (0, C.jsxs)("div", {
                   children: [
                     (0, C.jsx)("small", { children: B }),
-                    (0, C.jsx)("h3", { children: a.title || "网页媒体" }),
+                    (0, C.jsx)("h3", { title:a.title, children: a.title || "网页媒体" }),
                   ],
                 }),
               ],
@@ -1337,6 +1318,8 @@ function pr({ select: t, selectedUrl: l, invalidate: e, batch, audioOnly, option
                                 children: b.downloadable
                                   ? multiX
                                     ? "视频 "+b.part+(ft.find(item=>item.part===b.part)===b?" · 最高画质":"")
+                                  : b.source==="weibo" && b.width && b.height
+                                    ? b.width+" × "+b.height
                                   : b === ft[0] && b.height > 0
                                     ? "最高画质"
                                     : b.height >= 4320
@@ -1405,7 +1388,7 @@ var A = Nt(Al(), 1),
   lh = [
     ["download", "link", "解析"],
     ["tasks", "download", "传输队列"],
-    ["history", "history", "下载记录"],
+    ["tools", "tools", "小工具"],
   ];
 function Xy() {
   const update = globalThis.JiyingUpdates.useUpdates($);
@@ -1425,7 +1408,16 @@ function Xy() {
   const batching = batch.rows.length > 0;
   const [range,setRange]=$.useState(null);
   const [filter,setFilter]=$.useState("all"), [query,setQuery]=$.useState("");
-  const pane=$.useRef("download"), scroll=$.useRef({download:0,tasks:0,history:0,pan:0,engine:0,settings:0});
+  const pane=$.useRef("download"), scroll=$.useRef({download:0,tasks:0,history:0,tools:0,pan:0,engine:0,settings:0});
+  const toolAccess=$.useRef(null), componentFrom=$.useRef("tools");
+  const [showUpdate,setShowUpdate]=$.useState(false);
+  function openComponent(kind,text) {
+    componentFrom.current=pane.current;
+    if(kind==="pan")setPanText(text||"");
+    else setEngineText(text||"");
+    scroll.current[kind]=0;
+    b(kind);
+  }
   const [departing,setDeparting]=$.useState(null);
   const [dismiss,setDismiss]=$.useState(false);
   let t = (0, $.useRef)(!1),
@@ -1548,6 +1540,7 @@ function Xy() {
     const stage=N.current;
     scroll.current[prev]=stage.querySelector('[data-view="'+prev+'"] .single-panel-scroll').scrollTop;
     if(next==="settings")scroll.current.settings=0;
+    if(prev==="settings")setShowUpdate(false);
     X.current++;
     const plan=globalThis.JiyingMotion.capture(stage,next);
     O.current=plan;
@@ -1621,6 +1614,10 @@ function Xy() {
       }
     }
   }
+  const section=a==="settings"?u:a;
+  const base=["pan","engine"].includes(section)?componentFrom.current:section;
+  const activeTab=base==="history"?"tasks":base;
+  const backLabel="返回"+({tools:"小工具",tasks:"传输队列",history:"下载记录",download:"解析"}[componentFrom.current] || "解析");
   let st = (driveCounts?.active||0) + c.filter((_) => ["queued", "running", "downloading", "paused"].includes(_.status)).length;
   return (0, A.jsxs)("aside", {
     className: "single-panel actual-panel",
@@ -1650,7 +1647,7 @@ function Xy() {
           (0, A.jsxs)("div", {
             children: [
               a !== "settings" && (0,A.jsx)(globalThis.JiyingUpdates.QuickUpdate, {
-                React:$, update, active:st, details:()=>{i(a);b("settings");}
+                React:$, update, active:st, details:()=>{i(a);setShowUpdate(true);b("settings");}
               }),
               (0, A.jsx)(sn, {
                 icon: "settings",
@@ -1670,7 +1667,7 @@ function Xy() {
         style: {
           "--tab-index": Math.max(
             0,
-            lh.findIndex(([_]) => _ === (a === "settings" ? u : a)),
+            lh.findIndex(([_]) => _ === activeTab),
           ),
         },
         children: [
@@ -1679,11 +1676,11 @@ function Xy() {
             (0, A.jsxs)(
               "button",
               {
-                className: (a === "settings" ? u : a) === _ ? "selected" : "",
-                "aria-current": a === _ ? "page" : void 0,
+                className: activeTab === _ ? "selected" : "",
+                "aria-current": activeTab === _ && a!=="settings" ? "page" : void 0,
                 onClick: () => b(_),
                 children: [
-                  _==="history" ? (0,A.jsx)(ui.Icon,{React:$,name:"history",size:17}) : (0, A.jsx)(qt, { name: Y, size: 17 }),
+                  _==="tools" ? (0,A.jsx)(ui.Icon,{React:$,name:"tools",size:17}) : (0, A.jsx)(qt, { name: Y, size: 17 }),
                   gt,
                   _ === "tasks" && st > 0 && (0, A.jsx)("small", { children: st }),
                 ],
@@ -1699,8 +1696,7 @@ function Xy() {
           children:[
             (0, A.jsx)(pr, {
               batch, options, notify:ft, backgroundAll:()=>V(undefined,true),
-              openEngine:text=>{setEngineText(text||"");scroll.current.engine=0;b("engine");},
-              openPan:text=>{setPanText(text||"");scroll.current.pan=0;b("pan");},
+              toolAccess,openPan:text=>openComponent("pan",text),
               audioOnly: !!S?.audioOnly,
               invalidate: () => {
                 (M(null), setRange(null), r(""));
@@ -1794,9 +1790,9 @@ function Xy() {
       })),
         renderPage("tasks",(a==="tasks" || departing==="tasks") &&
             (0, A.jsx)(br, {
-              driveCounts,viewDrive:()=>{setPanText("");b("pan");},goParse: () => b("download"),
+              driveCounts,viewDrive:()=>openComponent("pan"),goParse: () => b("download"),
               tasks: c,
-              filter,setFilter,query,setQuery,
+              filter,setFilter,query,setQuery,browseHistory:()=>b("history"),
               loading: s,
               error: g,
               refresh: B,
@@ -1804,15 +1800,22 @@ function Xy() {
             })
         ),
         renderPage("history",(a==="history" || departing==="history") && (0,A.jsx)(br,{
-          driveCounts,viewDrive:()=>{setPanText("");b("pan");},goParse:()=>b("download"),tasks:c.filter(ui.terminal),filter:historyFilter,setFilter:setHistoryFilter,
-          query:historyQuery,setQuery:setHistoryQuery,loading:s,error:g,refresh:B,notify:ft,history:true
+          driveCounts,viewDrive:()=>openComponent("pan"),goParse:()=>b("download"),tasks:c.filter(ui.terminal),filter:historyFilter,setFilter:setHistoryFilter,
+          query:historyQuery,setQuery:setHistoryQuery,loading:s,error:g,refresh:B,notify:ft,history:true,browseHistory:()=>b("tasks")
+        })),
+        renderPage("tools",(a==="tools" || departing==="tools") && (0,A.jsx)(ui.Tools,{
+          React:$,access:toolAccess,notify:ft,openComponent,submit:value=>{
+            const parser=toolAccess.current;
+            if(!parser || parser.busy){ft("请等当前解析结束再添加。",true);return false;}
+            b("download");parser.submit(value);return true;
+          }
         })),
         renderPage("engine",(a==="engine" || departing==="engine") && (0,A.jsx)(ui.Engine,{
-          React:$,text:engineText,back:()=>b("download"),notify:ft,send:pl,preferredQuality:options.value.preferredQuality,
+          React:$,text:engineText,back:()=>b(componentFrom.current),backLabel,notify:ft,send:pl,preferredQuality:options.value.preferredQuality,
           showTasks:()=>{B();if(pane.current==="engine"){setFilter("all");setQuery("");scroll.current.tasks=0;b("tasks");}}
         })),
         renderPage("pan",(a==="pan" || departing==="pan") && (0,A.jsx)(ui.Drive,{
-          React:$,text:panText,back:()=>b("download"),notify:ft,send:pl
+          React:$,text:panText,back:()=>b(componentFrom.current),backLabel,notify:ft,send:pl
         })),
         renderPage("settings",(a==="settings" || departing==="settings") &&
             (0, A.jsxs)("section", {
@@ -1915,7 +1918,7 @@ function Xy() {
                   ],
                 }),
                 (0,A.jsx)(ui.Options,{React:$,options,notify:ft}),
-                (0, A.jsx)(globalThis.JiyingUpdates.Section, { React: $, update, active: st }),
+                (0, A.jsx)(globalThis.JiyingUpdates.Section, { React: $, update, active: st, show:showUpdate, setShow:setShowUpdate }),
               ],
             })
         ),

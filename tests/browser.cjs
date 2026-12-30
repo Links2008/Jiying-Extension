@@ -224,7 +224,7 @@ async function capture(name) {
     await tab.reload();
   }
   await tab.getByLabel("打开设置").click();
-  await tab.locator(".jy-updates").waitFor();
+  await tab.locator(".jy-check-only").waitFor();
   if(process.env.LIVE) {
     const online=await call("updates",{action:"check"});
     assert.ok(!online.offline && online.lastCheck && !online.release);
@@ -235,6 +235,14 @@ async function capture(name) {
   await tab.evaluate(async version=>chrome.storage.local.set({lastCheck:Date.now(),offline:false,lastTry:Date.now(),
     release:{version,notes:["更新下载体验","改进视频处理"],sha256:"3".repeat(64)}}),nextVersion);
   await tab.locator("[data-update=true]").waitFor();
+  // 固定模拟清单，仍通过真实侧栏按钮、后台检查与去重逻辑。
+  await ctx.serviceWorkers().find(w=>w.url().endsWith("background.js")).evaluate(version=>{
+    const real=self.fetch;
+    self.fetch=(url,...args)=>String(url).endsWith("/updates/extension.json")?
+      Promise.resolve(Response.json({product:"Jiying-Extension",channel:"stable",version,notes:["测试"],sha256:"3".repeat(64)})):real(url,...args);
+  },nextVersion);
+  await tab.locator(".jy-check-only").click();
+  await tab.locator(".jy-update-prefs summary").click();
   await capture("updates");
   await tab.getByText("稍后提醒",{exact:true}).click();
   await tab.locator("[data-update=true]").waitFor({state:"detached"});
@@ -263,6 +271,7 @@ async function capture(name) {
   await task(slow.id,t=>t.status==="cancelled");
   await sleep(300);
   console.log("通过 暂停、继续、取消、更新保护");
+  await tab.getByLabel("关闭更新").click();
   await tab.locator(".single-back").click();
   await tab.evaluate(()=>localStorage.setItem("jy-download-threads","4"));
   await tab.reload();

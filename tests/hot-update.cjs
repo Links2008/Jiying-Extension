@@ -106,7 +106,7 @@ function callHost(msg, confirm = true) {
     await new Promise(resolve => server.listen(0,"127.0.0.1",resolve));
     const base = "http://127.0.0.1:" + server.address().port;
     // 只在测试副本中把固定 GitHub 入口和域名检查改为固定本地服务器。产品消息协议没有地址参数。
-    if(startup)fs.writeFileSync(updates,fs.readFileSync(updates,"utf8")
+    fs.writeFileSync(updates,fs.readFileSync(updates,"utf8")
       .replace(/^export const feed = .*$/m,'export const feed = "'+base+'/feed";'));
     ps = ps.replace(/^\$script:FeedUrl = .*$/m, '$script:FeedUrl = "' + base + '/feed"')
       .replace(/^\$script:ReleaseBase = .*$/m, '$script:ReleaseBase = "' + base + '"')
@@ -313,6 +313,10 @@ function callHost(msg, confirm = true) {
     }
   } else if (process.env.AUTO_HOT==="1") {
     await tab.getByLabel("打开设置").click();
+    if(await tab.locator(".jy-check-only").count()){
+      await tab.locator(".jy-check-only").click();
+      await tab.locator(".jy-update-prefs summary").click();
+    }
     await tab.getByText(version+" 已预下载并校验",{exact:true}).waitFor();
     await tab.getByRole("switch",{name:"空闲时自动热更新"}).click();
   } else await install.click();
@@ -359,6 +363,13 @@ function callHost(msg, confirm = true) {
   const kept=await page.evaluate(async()=>[(await chrome.storage.local.get("userKeepToken")).userKeepToken,localStorage.getItem("theme")]);
   assert.deepEqual(kept,["keep-across-hot-reload","dark"]);
   await page.getByLabel("打开设置").click();
+  // 新版已替换为打包后的生产文件。离线回归只在这个临时会话固定更新清单。
+  if(!live)await page.evaluate(()=>{
+    const orig=chrome.runtime.sendMessage.bind(chrome.runtime);
+    chrome.runtime.sendMessage=(msg,...args)=>orig(msg?.action==="updates" && msg.data?.action==="check"?
+      {...msg,data:{action:"read"}}:msg,...args);
+  });
+  await page.getByRole("button",{name:"检查更新",exact:true}).click();
   await page.getByText("当前版本 "+version,{exact:true}).waitFor();
   await page.getByText("已自动热更新至 "+version+"（原 "+oldVersion+"）").waitFor();
   await page.getByRole("button",{name:"知道了"}).click();

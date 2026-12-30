@@ -64,6 +64,7 @@ const shot=async name=>{
   const base="http://127.0.0.1:"+server.address().port+"/";
   await launch();await panel();
   await shot("home");
+  await tab.getByRole("button",{name:"小工具",exact:true}).click();
   await tab.getByRole("button",{name:"批量添加",exact:true}).click();
   const names=Array.from({length:8},(_,i)=>"lesson-"+(i+1)+".wav");
   await tab.locator(".jy-import input[type=file]").setInputFiles({name:"lessons.txt",mimeType:"text/plain",
@@ -116,6 +117,7 @@ const shot=async name=>{
   const fail=await call("batch-start",{rows:[{url:base+"failure.wav",title:"失败测试.wav"}],threads:1});
   await until(async()=> (await call("tasks")).some(t=>t.id===fail.ids[0]&&["interrupted","failed"].includes(t.status)),"失败入历史");
   failed=false;
+  await tab.getByRole("button",{name:"传输队列",exact:true}).click();
   await tab.getByRole("button",{name:"下载记录",exact:true}).click();
   await tab.getByRole("button",{name:"未完成",exact:true}).click();
   await tab.getByRole("button",{name:"批量操作",exact:true}).click();

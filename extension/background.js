@@ -7,6 +7,9 @@ import {connectionLimit as te,minParallelBytes} from "./transfer.mjs";
 import {biliCid,biliSources,pairSources,sameBiliTrack} from "./bili-tracks.mjs";
 import {isX,xId as U,publicMedia,readXPlayer,readXVariants,resolveXPage,xResource} from "./x-media.mjs";
 import "./clip.js";
+import "./bili-list.js";
+import "./weibo.js";
+import {readObject as readWeiboObject} from "./page-data.mjs";
 import {resolvePlaylist} from "./playlist.mjs";
 import {videoSites, shortSite, resolveShort} from "./video-sites.mjs";
 import { identifyMedia, resolvePublic, listBiliParts } from "./public-sources.mjs";
@@ -1203,15 +1206,10 @@ function S(r) {
     else if (["www.xiaohongshu.com", "xiaohongshu.com"].includes(t))
       ((o = e.pathname.match(/\/(?:explore|discovery\/item)\/([a-f\d]{24})(?:\/|$)/i)?.[1]),
         (a = "xiaohongshu"));
-    else if (["weibo.com", "www.weibo.com", "m.weibo.cn", "video.weibo.com"].includes(t))
-      ((o = e.pathname.match(/^\/(?:status|detail|\d+)\/([a-z\d]+)\/?$/i)?.[1]),
-        (a = "weibo"),
-        o ||
-          ((o = e.pathname.match(/^\/tv\/show\/(\d+:[a-z\d]+)$/i)?.[1] || e.searchParams.get("fid")),
-          (i = "tv")));
-    else if (["v.douyin.com", "xhslink.com", "www.xhslink.com", "t.cn"].includes(t))
+    else if (/(^|\.)weibo\.(com|cn)$/.test(t) || t==="t.cn") return globalThis.JiyingWeibo.parse(e);
+    else if (["v.douyin.com", "xhslink.com", "www.xhslink.com"].includes(t))
       return {
-        source: t === "v.douyin.com" ? "douyin" : t.includes("xhslink") ? "xiaohongshu" : "weibo",
+        source: t === "v.douyin.com" ? "douyin" : "xiaohongshu",
         short: !0,
         url: e.href,
       };
@@ -1221,7 +1219,6 @@ function S(r) {
       e.href = "https://www.douyin.com/video/" + o;
     }
     return (
-      a === "weibo" && i === "post" && (e.href = "https://m.weibo.cn/status/" + o),
       { source: a, id: o, type: i, url: e.href }
     );
   } catch {
@@ -1800,7 +1797,7 @@ async function lt() {
             condition: {
               initiatorDomains: [chrome.runtime.id],
               requestDomains: e.domains,
-              resourceTypes: ["xmlhttprequest", "other", "media"],
+              resourceTypes: e===I.weibo ? ["xmlhttprequest","other","media","image"] : ["xmlhttprequest", "other", "media"],
             },
           })),
         })
@@ -1822,6 +1819,11 @@ async function dt(r) {
         let a = await fetch(t.url, { method: o, credentials: "omit", signal: AbortSignal.timeout(5e3) });
         await a.body?.cancel();
         let i = S(a.url);
+        if(t.source==="weibo" && !i) {
+          const landing=new URL(a.url);
+          if(["passport.weibo.com","visitor.passport.weibo.cn","login.sina.com.cn"].includes(landing.hostname))
+            i=globalThis.JiyingWeibo.parse(landing.searchParams.get("url")||landing.searchParams.get("backurl"));
+        }
         if (i && !i.short) {
           e = i;
           break;
@@ -1842,6 +1844,7 @@ async function Le(r, e = !1) {
   r = await dt(r);
   let t = S(r);
   t && (await lt());
+  if(t?.source==="weibo")return globalThis.JiyingWeibo.resolve(t,readWeiboObject);
   let o,
     i =
       (t?.source === "xiaohongshu" ? await Ue(r).catch((c) => ((o = c), null)) : await ut(t)) ||
@@ -2591,8 +2594,10 @@ async function wt(r, e, t, job, resolved) {
       return batches.start(e).finally(kickQueue);
     case "bulk-control":
       return bulkControl(e);
-    case "resolve-playlist":
-      return resolvePlaylist(D(Te(e.url)));
+    case "resolve-playlist": {
+      const url = D(Te(e.url));
+      return globalThis.JiyingBiliLists.parse(url) ? globalThis.JiyingBiliLists.resolve(url) : resolvePlaylist(url);
+    }
     case "resolve-source":
     case "resolve-youtube": {
       let o = D(Te(e.url)),

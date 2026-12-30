@@ -46,7 +46,7 @@ for item in sorted(source.rglob("*")):
         raise ValueError(f"更新包单个文件过大 {item}")
     names.add(rel.as_posix().casefold())
     entries["即影插件/" + rel.as_posix()] = item
-for needed in ["manifest.json", "panel.js", "background.js", "sidepanel.html", "quick-update.html",
+for needed in ["manifest.json", "panel.js", "background.js", "bili-list.js", "weibo.js", "sidepanel.html", "quick-update.html",
                "studio.html", "offscreen.html", "updates.mjs", "assets/logo.png"]:
     if "即影插件/" + needed not in entries:
         raise ValueError("缺少必要文件 " + needed)

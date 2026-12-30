@@ -24,6 +24,7 @@ let ctx,studio;
   await panel.goto(worker.url().replace("background.js","sidepanel.html"));
   await panel.evaluate(()=>chrome.storage.local.set({autoCheck:false}));
   const open=ctx.waitForEvent("page");
+  await panel.getByRole("button",{name:"小工具",exact:true}).click();
   await panel.getByRole("button",{name:"本地工具"}).click();
   studio=await open;
   studio.setDefaultTimeout(14000);

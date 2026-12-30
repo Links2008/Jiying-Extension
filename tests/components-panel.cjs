@@ -112,6 +112,7 @@ function Send-PanCommand {
     const url="http://127.0.0.1:"+server.address().port+"/sample.mp4";
     tab.setDefaultTimeout(55000);
     await tab.locator(".probe input").fill(url);
+    await button("小工具").click();
     await button("桌面引擎").click();
     await button("解析链接").click();
     await tab.locator(".jy-engine-item").getByLabel("截取视频片段").check();
@@ -136,6 +137,7 @@ function Send-PanCommand {
     await button("显示文件").waitFor();
     await shot(tab,"engine-finished");
     await tab.getByRole("button",{name:"解析",exact:true}).click();
+    await button("小工具").click();
     await button("桌面引擎").click();
     await tab.getByLabel("桌面引擎链接",{exact:true}).fill(url+"?id=a\n"+url+"?id=b\n"+url+"?id=b");
     await button("解析链接").click();

@@ -28,7 +28,7 @@
   const pageFrames=(from,to)=>values[to.alpha].map(([translation,fade])=>frame({
     y:from.y+(to.y-from.y)*translation,alpha:from.alpha+(to.alpha-from.alpha)*fade
   }));
-  const index={download:0,pan:0,engine:0,tasks:1,history:2,settings:3};
+  const index={download:0,tasks:1,history:1.5,tools:2,pan:2.5,engine:2.5,settings:3};
 
   function cancel(node) {
     const a=animations.get(node);

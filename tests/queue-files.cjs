@@ -38,7 +38,12 @@ let ctx;
   const version=JSON.parse(fs.readFileSync(path.join(ext,"manifest.json"),"utf8")).version
     .replace(/\.(\d+)$/,(_,n)=>"."+(Number(n)+1));
   const release={version,notes:["测试"],sha256:require("node:crypto").createHash("sha256").update(zip).digest("hex")};
-  await sw.evaluate(release=>chrome.storage.local.set({autoCheck:false,lastTry:Date.now(),release}),release);
+  await sw.evaluate(release=>{
+    const fetchImpl=self.fetch;
+    self.fetch=(url,...args)=>String(url).endsWith("/updates/extension.json")?
+      Promise.resolve(Response.json({product:"Jiying-Extension",channel:"stable",...release})):fetchImpl(url,...args);
+    return chrome.storage.local.set({autoCheck:false,lastTry:Date.now(),release});
+  },release);
   const tab=await ctx.newPage();
   const errors=[];
   tab.on("pageerror",e=>errors.push(e.message));
@@ -151,6 +156,7 @@ let ctx;
   assert.equal((await tasks()).length,3);
   console.log("通过批量跳过本机已存在的文件");
   await button("打开设置").click();
+  await button("检查更新").click();
   await button("下载新版 ZIP").waitFor();
   const next={action:"download",version:release.version};
   const [a,b]=await Promise.all([call("updates",next),call("updates",next)]);
@@ -158,6 +164,7 @@ let ctx;
   await button("打开所在文件夹").waitFor();
   await tab.reload();
   await button("打开设置").click();
+  await button("检查更新").click();
   await button("打开所在文件夹").waitFor();
   assert.equal((await call("updates",next)).id,a.id);
   assert.equal(hits.filter(([,n])=>n.endsWith(".zip")).length,1);

@@ -171,7 +171,8 @@ let ctx, page;
 
   await tab.goto(sw.url().replace("background.js", "sidepanel.html"));
   await tab.getByLabel("打开设置").click();
-  await tab.locator(".jy-updates").waitFor();
+  assert.deepEqual(await tab.locator(".jy-update-entry button").allTextContents(),["检查更新"]);
+  assert.equal(await tab.locator(".jy-updates").count(),0);
 
   // 1. 检查更新 -> 已是最新版本（带绿色对勾状态）
   feedMode = "latest";
@@ -180,6 +181,8 @@ let ctx, page;
   assert.equal(await sw.evaluate(() => chrome.action.getBadgeText({})), "");
 
   // 2. 离线失败原因：HTTP 500 + 网络断开 + 一键重试
+  await tab.keyboard.press("Escape");
+  await tab.locator(".jy-updates").waitFor({state:"detached"});
   feedMode = "http500";
   await tab.getByRole("button", { name: "检查更新" }).click();
   await tab.locator(".jy-offline-bar").getByText(/HTTP 500/).waitFor();

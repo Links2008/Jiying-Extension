@@ -54,20 +54,22 @@
     return {data,put,error,fail,busy,run,info,check,request,status};
   }
 
-  function ComponentPage({React,kind,title,model,back,children}) {
+  function ComponentPage({React,kind,title,model,back,backLabel="返回解析",children}) {
     const h=React.createElement;
     const {busy,error,info,data,check}=model;
+    const connecting=!data && (busy || (!info && !error));
     return h("section",{className:"jy-component","aria-label":title},
       h("div",{className:"single-view-heading"},
-        h("button",{className:"single-back",onClick:back,"aria-label":"返回解析"},h(ui.Icon,{React,name:"back",size:18}),h("h2",null,title)),
+        h("button",{className:"single-back",onClick:back,"aria-label":backLabel},h(ui.Icon,{React,name:"back",size:18}),h("h2",null,title)),
         h("button",{type:"button",className:"jy-link-btn",onClick:()=>check(true),disabled:!!busy},data?"刷新":"重新检测")),
-      !data && !busy && h("div",{className:"jy-native-block"},
+      connecting && h(ui.Skeleton,{React,kind:"component"}),
+      !data && !connecting && h("div",{className:"jy-native-block"},
         h("h3",null,"连接即影 Windows 版"),
         h("p",null,kind==="pan"?"用百度、夸克或 123 云盘查看分享并下载。":"通过本机即影引擎解析更多站点并下载。"),
         h("p",null,!info?.available ? info?.reason || "请在安装包中运行「启用一键热更新.cmd」。" :
           !info[kind] ? "请安装 Windows x64 桌面版到默认目录，再点重新检测。" : "请确认本机组件可用，再点重新检测。"),
         h("a",{href:"https://github.com/Links2008/Jiying/releases/latest",rel:"noreferrer",target:"_blank"},"获取即影桌面版 ↗")),
-      busy && h("div",{className:"jy-working",role:"status"},h("i"),busy),
+      busy && !connecting && h("div",{className:"jy-working",role:"status"},h("i"),busy),
       error && h("p",{className:"inline-error",role:"alert"},error),
       !!data && children);
   }
@@ -161,7 +163,7 @@
       h("p",null,"登录状态保存在本机助手的独立目录，与桌面版分开。"));
   }
 
-  function Drive({React,send,text,back,notify}) {
+  function Drive({React,send,text,back,backLabel,notify}) {
     const h=React.createElement, model=useComponent(React,"pan",send);
     const {busy,data,request,run,put,status,fail}=model;
     const [raw,input]=React.useState(text), [pwd,setPwd]=React.useState("");
@@ -219,7 +221,7 @@
     });
     const reveal=()=>run("正在打开目录…",()=>request("reveal"));
     const act=(op,row)=>op==="reveal"?reveal():run("正在更新任务…",async()=>put(await request(op,{id:row.id})));
-    return h(ComponentPage,{React,kind:"pan",title:"网盘下载",model,back},data && h(React.Fragment,null,
+    return h(ComponentPage,{React,kind:"pan",title:"网盘下载",model,back,backLabel},data && h(React.Fragment,null,
       h("div",{className:"jy-native-block"},
         h("h3",null,"打开分享"),
         h("textarea",{value:raw,disabled:locked,rows:3,"aria-label":"网盘分享",autoComplete:"off",spellCheck:false,maxLength:16384,
