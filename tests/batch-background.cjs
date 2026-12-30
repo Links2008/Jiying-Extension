@@ -102,7 +102,7 @@ const shot=async name=>{
   const stopped=await call("bulk-control",{ids:held,action:"pause"});
   assert.equal(stopped.success,4);
   await until(async()=> (await call("tasks")).filter(t=>t.batchId===batch.batchId&&t.status==="completed").length===2,"首轮完成");
-  await tab.getByRole("button",{name:/传输队列/}).click();
+  await tab.getByRole("button",{name:/下载记录/}).click();
   await tab.getByRole("button",{name:"批量操作"}).click();
   await shot("batch-controls");
   await ctx.close();
@@ -117,7 +117,6 @@ const shot=async name=>{
   const fail=await call("batch-start",{rows:[{url:base+"failure.wav",title:"失败测试.wav"}],threads:1});
   await until(async()=> (await call("tasks")).some(t=>t.id===fail.ids[0]&&["interrupted","failed"].includes(t.status)),"失败入历史");
   failed=false;
-  await tab.getByRole("button",{name:"传输队列",exact:true}).click();
   await tab.getByRole("button",{name:"下载记录",exact:true}).click();
   await tab.getByRole("button",{name:"未完成",exact:true}).click();
   await tab.getByRole("button",{name:"批量操作",exact:true}).click();

@@ -85,7 +85,7 @@ let ctx;
     row.onsuccess=()=>store.put({...row.result,createdAt:Date.now()-86400000});
     await new Promise((r,j)=>{tx.oncomplete=r;tx.onerror=j;});db.close();
   },second.id);
-  await button("传输队列").click();
+  await button("下载记录").click();
   await button("刷新任务").click();
   await tab.getByText("原位置已无文件",{exact:true}).waitFor();
   assert.equal(await tab.locator(".jy-task-day").count(),2);
@@ -109,7 +109,7 @@ let ctx;
   await tab.waitForTimeout(45);
   const mid=await tab.locator(".single-filter").evaluate(el=>{
     const transform=getComputedStyle(el,"::before").transform;
-    return [new DOMMatrix(transform).m41,el.clientWidth/3];
+    return [new DOMMatrix(transform).m41,el.clientWidth/4];
   });
   assert.ok(mid[0]>0 && mid[0]<mid[1]+3,JSON.stringify(mid));
   await button("已完成").click();

@@ -84,3 +84,81 @@ test("微博拒绝无权限、限流和循环跳转，不使用别的作品",asy
   await assert.rejects(resolve(post,readObject,()=>{count++;return new Response("",{status:429});}),/频繁/);
   assert.equal(count,1);
 });
+
+test("首次粘贴微博正文遇到访客跳转时，只重试一次并选择 1080p，保留单条与批量限高",async()=>{
+  const target=parse(post.url+"?from=feed#comment");
+  const full=structuredClone(status);
+  full.page_info.media_info.playback_list=[480,1080,720].map(h=>({play_info:{
+    url:mp4(h),quality_label:h+"p",height:h,width:h===480?852:h*16/9,mime:"video/mp4",audio_codecs:"aac"}}));
+  let calls=0,visits=0;
+  const out=await resolve(target,readObject,(u,opt)=>{
+    assert.ok(u.startsWith("https://weibo.com/ajax/statuses/show?"));
+    assert.equal(opt.redirect,"manual");
+    return ++calls===1 ? {type:"opaqueredirect"} : Response.json(full);
+  },async link=>{assert.deepEqual(link,post);visits++;return true;});
+  assert.equal(calls,2);assert.equal(visits,1);
+  assert.deepEqual(out.items.map(i=>i.format),["1080p","720p","480p"]);
+  assert.equal(JiyingBatch.selectItem(out.items,0).url,mp4(1080));
+  assert.equal(JiyingBatch.selectItem(out.items,720).url,mp4(720));
+});
+
+test("访客跳转未完成时使用手机版真实尺寸，地址和签名不改写",async()=>{
+  let count=0,visits=0;
+  const sd=mp4(480)+"&template=852x480.25.0";
+  const mobile={...status,page_info:{object_id:oid,urls:{
+    mp4_720p_mp4:mp4(720)+"&template=1280x720.25.0",mp4_hd_mp4:sd},media_info:{stream_url:sd}}};
+  const out=await resolve(post,readObject,u=>{
+    count++;
+    return u.includes("m.weibo.cn") ? Response.json({data:mobile}) : {type:"opaqueredirect"};
+  },async()=>{visits++;return true;});
+  assert.equal(visits,1);assert.equal(count,3);
+  assert.deepEqual(out.items.map(i=>[i.format,i.width,i.height]),[["720p",1280,720],["480p",852,480]]);
+  assert.equal(out.items[1].url,sd);
+});
+
+test("正文仅 480p 时补查相同视频号，不重复低档，也不覆盖原作品地址",async()=>{
+  const low={...status,page_info:{object_id:oid,media_info:{playback_list:[{play_info:{
+    url:mp4(480),width:852,height:480,quality_label:"480p"}}]}}};
+  const result=await resolve(post,readObject,url=>url.includes("/tv/api/")?
+    Response.json({data:{Component_Play_Playinfo:{oid,urls:{"超清 1080p":mp4(1080),"标清 480p":mp4(480)}}}}):
+    Response.json(low));
+  assert.deepEqual(result.items.map(i=>i.format),["1080p","480p"]);
+  assert.ok(result.items.every(i=>i.videoId===oid&&i.pageUrl===post.url));
+  const fallback=await resolve(post,readObject,url=>url.includes("/tv/api/")?
+    new Response("",{status:503}):Response.json(low));
+  assert.equal(fallback.items[0].url,mp4(480));
+});
+
+test("微博不为访问拒绝、限流或受保护内容打开访客页",async()=>{
+  for(const reply of [()=>new Response("",{status:403}),()=>new Response("",{status:429}),
+    ()=>Response.json({...status,page_info:{...info,media_info:{is_drm:true}}})]){
+    let visits=0;
+    await assert.rejects(resolve(post,readObject,reply,async()=>{visits++;return true;}));
+    assert.equal(visits,0);
+  }
+});
+
+test("微博手机详情在新资料中使用桌面正文访客页，并发合并且用完即移除",async()=>{
+  const {runInNewContext}=await import("node:vm");
+  const {readFileSync}=await import("node:fs");
+  const frames=[];
+  let receive,removed=0;
+  const runtime={id:"fixture",onMessage:{addListener:handler=>{receive=handler;}}};
+  const document={createElement(tag){assert.equal(tag,"iframe");return {remove(){removed++;}};},
+    body:{appendChild(frame){frames.push(frame);}}};
+  runInNewContext(readFileSync(new URL("../extension/weibo-visit.js",import.meta.url),"utf8"),
+    {chrome:{runtime},document,setTimeout,clearTimeout});
+  const message={target:"weibo-visitor",action:"weibo-visit",data:parse("https://m.weibo.cn/detail/"+id)};
+  assert.equal(receive(message,{id:"external"},()=>assert.fail()),false);
+  const send=payload=>new Promise(resolve=>assert.equal(receive(payload,{id:runtime.id},r=>resolve(r.data)),true));
+  assert.equal(await send({...message,data:{type:"post",id:"../other"}}),false);
+  const pair=[send(message),send(message)];
+  assert.equal(frames.length,1);
+  assert.equal(frames[0].src,"https://weibo.com/detail/"+id);
+  assert.equal(frames[0].hidden,true);
+  frames[0].onload();frames[0].onload();
+  assert.deepEqual(await Promise.all(pair),[true,true]);
+  assert.equal(removed,1);
+  assert.equal(await send(message),false);
+  assert.equal(frames.length,1);
+});

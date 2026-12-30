@@ -264,7 +264,7 @@ function Ly({ task: t, inspection }) {
     ],
   });
 }
-function br({ history = false, browseHistory, driveCounts, viewDrive, goParse: t, tasks: l, refresh: e, notify: a, error: n, loading: u, filter:i, setFilter:c, query:f, setQuery:s }) {
+function br({ driveCounts, viewDrive, goParse: t, tasks: l, refresh: e, notify: a, error: n, loading: u, filter:i, setFilter:c, query:f, setQuery:s }) {
   const [inspection,setInspection]=Rt.useState(null);
   const searchRef=Rt.useRef(null);
   let [v, g] = (0, Rt.useState)(null),
@@ -379,6 +379,7 @@ function br({ history = false, browseHistory, driveCounts, viewDrive, goParse: t
       B[V]?.focus({ preventScroll: !0 });
     }
   }
+  const filters=[["all","全部"],["active","进行中"],["failed","未完成"],["done","已完成"]];
   const search=f.trim().toLowerCase();
   let Sl = l.filter(
     (T) =>
@@ -396,28 +397,18 @@ function br({ history = false, browseHistory, driveCounts, viewDrive, goParse: t
           (0, w.jsxs)("div", {
             className: "queue-heading",
             children: [
-              (0, w.jsx)("h2", { children: history?"下载记录":"传输队列" }),
+              (0, w.jsx)("h2", { children: "下载记录" }),
               (0, w.jsxs)("span", { children: ["共 ", Sl.length, " 项"] }),
             ],
           }),
-          (0,w.jsxs)("div",{className:"jy-queue-shortcuts",children:[
-            (0,w.jsxs)("button",{type:"button",className:"jy-queue-link",onClick:browseHistory,
-              "aria-label":history?"返回队列":"下载记录",children:[
-                (0,w.jsx)(globalThis.JiyingWorkspace.Icon,{React:Rt,name:history?"back":"history",size:16}),
-                history?"返回队列":"下载记录"]}),
-            (0, w.jsx)(sn, { icon: "rotate-clockwise", label: "刷新任务", onClick: e, disabled: u }),
-          ]}),
+          (0, w.jsx)(sn, { icon: "rotate-clockwise", label: "刷新任务", onClick: e, disabled: u }),
         ],
       }),
       (0, w.jsx)("div", {
         className: "single-filter",
-        role:"group","aria-label":"筛选传输任务",
-        style:{"--filter-index":i==="active"||i==="failed"?1:i==="done"?2:0},
-        children: [
-          ["all", "全部"],
-          history ? ["failed","未完成"] : ["active", "进行中"],
-          ["done", "已完成"],
-        ].map(([T, B]) =>
+        role:"group","aria-label":"筛选下载记录",
+        style:{"--filter-index":filters.findIndex(([key])=>key===i),"--filter-count":filters.length},
+        children: filters.map(([T, B]) =>
           (0, w.jsx)(
             "button",
             { className: i === T ? "selected" : "", "aria-pressed":i===T, onClick: () => c(T), children: B },
@@ -443,7 +434,7 @@ function br({ history = false, browseHistory, driveCounts, viewDrive, goParse: t
       }),
       !!driveCounts?.total && (0,w.jsx)("button",{className:"jy-enqueue-all",onClick:viewDrive,
         children:"网盘传输 · "+(driveCounts.active?driveCounts.active+" 项进行中":driveCounts.total+" 条记录")+" ›"}),
-      (0,w.jsx)(globalThis.JiyingWorkspace.QueueTools,{React:Rt,rows:Sl,send:pl,refresh:e,notify:a,history,confirmDialog:Z1}),
+      (0,w.jsx)(globalThis.JiyingWorkspace.QueueTools,{React:Rt,rows:Sl,send:pl,refresh:e,notify:a,confirmDialog:Z1}),
       n && (0, w.jsx)("p", { className: "inline-error", role: "alert", children: n }),
       u && !l.length
         ? (0, w.jsx)("div", {
@@ -476,7 +467,7 @@ function br({ history = false, browseHistory, driveCounts, viewDrive, goParse: t
               className: "empty-state",
               children: [
                 (0, w.jsx)(qt, { name: "layout-list", size: 26 }),
-                (0, w.jsx)("h3", { children: l.length ? "没有匹配的任务" : history ? "暂无下载记录" : "队列空空如也" }),
+                (0, w.jsx)("h3", { children: l.length ? "没有匹配的任务" : "暂无下载记录" }),
                 (0, w.jsx)("p", {
                   children: l.length ? "试试其他筛选条件。" : "解析链接后，任务会出现在这里。",
                 }),
@@ -1387,14 +1378,13 @@ function pr({ select: t, selectedUrl: l, invalidate: e, batch, audioOnly, option
 var A = Nt(Al(), 1),
   lh = [
     ["download", "link", "解析"],
-    ["tasks", "download", "传输队列"],
+    ["tasks", "history", "下载记录"],
     ["tools", "tools", "小工具"],
   ];
 function Xy() {
   const update = globalThis.JiyingUpdates.useUpdates($);
   const ui=globalThis.JiyingWorkspace;
   const options=ui.useOptions($);
-  const [historyFilter,setHistoryFilter]=$.useState("all"),[historyQuery,setHistoryQuery]=$.useState("");
   const [panText,setPanText]=$.useState("");
   const [engineText,setEngineText]=$.useState("");
   const [driveCounts,setDriveCounts]=$.useState(null);
@@ -1408,7 +1398,7 @@ function Xy() {
   const batching = batch.rows.length > 0;
   const [range,setRange]=$.useState(null);
   const [filter,setFilter]=$.useState("all"), [query,setQuery]=$.useState("");
-  const pane=$.useRef("download"), scroll=$.useRef({download:0,tasks:0,history:0,tools:0,pan:0,engine:0,settings:0});
+  const pane=$.useRef("download"), scroll=$.useRef({download:0,tasks:0,tools:0,pan:0,engine:0,settings:0});
   const toolAccess=$.useRef(null), componentFrom=$.useRef("tools");
   const [showUpdate,setShowUpdate]=$.useState(false);
   function openComponent(kind,text) {
@@ -1456,9 +1446,9 @@ function Xy() {
     let Y = _?.quiet === !0;
     Y || v(!0);
     try {
-      const files=["tasks","history"].includes(pane.current);
+      const files=pane.current==="tasks";
       const items=await pl("tasks",{files,refresh:!Y});
-      if(!files && ["tasks","history"].includes(pane.current))f(await pl("tasks",{files:true}));
+      if(!files && pane.current==="tasks")f(await pl("tasks",{files:true}));
       else f(items);
       if(!Y)r("");
     } catch (gt) {
@@ -1510,7 +1500,7 @@ function Xy() {
     }, [m]),
     (0, $.useLayoutEffect)(() => {
       pane.current=a;
-      if(["tasks","history"].includes(a))B({quiet:true});
+      if(a==="tasks")B({quiet:true});
       const stage=N.current,request=X.current;
       const body=stage.querySelector('[data-view="'+a+'"] .single-panel-scroll');
       body.scrollTop=scroll.current[a]||0;
@@ -1603,7 +1593,7 @@ function Xy() {
           : await pl("download",{...S,title:S.name,captured:true,...downloadOptions});
         await B();
         if(result?.duplicate){
-          if(result.duplicate.active){ft("相同任务已在传输队列中。");showNewTasks(request);}
+          if(result.duplicate.active){ft("相同任务已在下载记录中。");showNewTasks(request);}
           else if(request===X.current && pane.current==="download")
             setDuplicate({...result.duplicate,source:S.url,clip:JSON.stringify(clipInfo.clip),audio:!!S.audioOnly});
         }else showNewTasks(request);
@@ -1615,9 +1605,8 @@ function Xy() {
     }
   }
   const section=a==="settings"?u:a;
-  const base=["pan","engine"].includes(section)?componentFrom.current:section;
-  const activeTab=base==="history"?"tasks":base;
-  const backLabel="返回"+({tools:"小工具",tasks:"传输队列",history:"下载记录",download:"解析"}[componentFrom.current] || "解析");
+  const activeTab=["pan","engine"].includes(section)?componentFrom.current:section;
+  const backLabel="返回"+({tools:"小工具",tasks:"下载记录",download:"解析"}[componentFrom.current] || "解析");
   let st = (driveCounts?.active||0) + c.filter((_) => ["queued", "running", "downloading", "paused"].includes(_.status)).length;
   return (0, A.jsxs)("aside", {
     className: "single-panel actual-panel",
@@ -1680,7 +1669,7 @@ function Xy() {
                 "aria-current": activeTab === _ && a!=="settings" ? "page" : void 0,
                 onClick: () => b(_),
                 children: [
-                  _==="tools" ? (0,A.jsx)(ui.Icon,{React:$,name:"tools",size:17}) : (0, A.jsx)(qt, { name: Y, size: 17 }),
+                  _!=="download" ? (0,A.jsx)(ui.Icon,{React:$,name:Y,size:17}) : (0, A.jsx)(qt, { name: Y, size: 17 }),
                   gt,
                   _ === "tasks" && st > 0 && (0, A.jsx)("small", { children: st }),
                 ],
@@ -1792,17 +1781,13 @@ function Xy() {
             (0, A.jsx)(br, {
               driveCounts,viewDrive:()=>openComponent("pan"),goParse: () => b("download"),
               tasks: c,
-              filter,setFilter,query,setQuery,browseHistory:()=>b("history"),
+              filter,setFilter,query,setQuery,
               loading: s,
               error: g,
               refresh: B,
               notify: ft,
             })
         ),
-        renderPage("history",(a==="history" || departing==="history") && (0,A.jsx)(br,{
-          driveCounts,viewDrive:()=>openComponent("pan"),goParse:()=>b("download"),tasks:c.filter(ui.terminal),filter:historyFilter,setFilter:setHistoryFilter,
-          query:historyQuery,setQuery:setHistoryQuery,loading:s,error:g,refresh:B,notify:ft,history:true,browseHistory:()=>b("tasks")
-        })),
         renderPage("tools",(a==="tools" || departing==="tools") && (0,A.jsx)(ui.Tools,{
           React:$,access:toolAccess,notify:ft,openComponent,submit:value=>{
             const parser=toolAccess.current;

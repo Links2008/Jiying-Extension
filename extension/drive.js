@@ -212,7 +212,7 @@
     const prepare=()=>run("正在核对账号和空间…",async()=>{
       stage(await request("stage",{session:view.session,ids:[...selected.keys()]}));
     });
-    const confirm=()=>run("正在加入传输队列…",async()=>{
+    const confirm=()=>run("正在添加下载任务…",async()=>{
       stage(null);
       const result=await request("confirm",{session:view.session,confirmation:plan.confirmation});
       if(result.added && !result.failed)pick(new Map());

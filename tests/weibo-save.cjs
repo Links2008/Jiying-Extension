@@ -13,7 +13,7 @@ manifest.host_permissions=manifest.optional_host_permissions;
 fs.writeFileSync(path.join(ext,"manifest.json"),JSON.stringify(manifest));
 const media=path.join(root,"sample.mp4"),folder=path.join(root,"downloads");
 fs.mkdirSync(folder);
-execFileSync(process.env.FFMPEG,["-v","error","-f","lavfi","-i","testsrc2=size=640x360:rate=24:duration=3",
+execFileSync(process.env.FFMPEG,["-v","error","-f","lavfi","-i","testsrc2=size=1920x1080:rate=24:duration=3",
  "-f","lavfi","-i","anullsrc=channel_layout=stereo:sample_rate=48000:d=3","-c:v","libx264","-preset","ultrafast","-c:a","aac","-movflags","+faststart",media],{windowsHide:true});
 const sample=fs.readFileSync(media);
 const sampleUrl="https://f.video.weibocdn.com/qa/test.mp4";
@@ -41,7 +41,9 @@ const server=require("node:http").createServer((req,res)=>{
   self.fetch=async (u,...args)=>{
    if(String(u).startsWith("https://weibo.com/ajax/statuses/show?"))return Response.json({
     idstr:"1234567890123456",mblogid:"Ab1234567",page_info:{object_id:"1034:1234567890123456",
-    media_info:{duration:3,video_title:"微博下载测试",playback_list:[{play_info:{url:sampleUrl,width:640,height:360,mime:"video/mp4",audio_codecs:"aac",size:length}}]}}});
+    media_info:{duration:3,video_title:"微博下载测试",playback_list:[
+      {play_info:{url:"https://f.video.weibocdn.com/qa/480.mp4",width:852,height:480,mime:"video/mp4"}},
+      {play_info:{url:sampleUrl,width:1920,height:1080,mime:"video/mp4",audio_codecs:"aac",size:length}}]}}});
    return load(u===sampleUrl?url:u,...args);
   };
  },{sampleUrl,length:sample.length,url});
@@ -51,7 +53,9 @@ const server=require("node:http").createServer((req,res)=>{
  await tab.locator(".probe input").fill("https://weibo.com/1234567/Ab1234567");
  await tab.locator("form.probe").evaluate(e=>e.requestSubmit());
  await tab.getByRole("heading",{name:"微博下载测试"}).waitFor();
- assert.equal(await tab.evaluate(async()=>(await chrome.storage.session.get("resolvedSource")).resolvedSource.items[0].source),"weibo");
+ assert.deepEqual(await tab.evaluate(async()=>(await chrome.storage.session.get("resolvedSource")).resolvedSource.items.map(r=>[r.source,r.format])),
+   [["weibo","1080p"],["weibo","480p"]]);
+ assert.match(await tab.locator(".single-panel-footer button.primary").innerText(),/1080p/);
  await tab.locator(".single-panel-footer button.primary").click();
  let job;
  for(let i=0;i<140;i++){
@@ -63,6 +67,6 @@ const server=require("node:http").createServer((req,res)=>{
  const file=await tab.evaluate(async id=>(await chrome.downloads.search({id}))[0].filename,job.downloadId);
  assert.ok(path.resolve(file).startsWith(folder+path.sep));
  const data=JSON.parse(execFileSync(process.env.FFPROBE,["-v","error","-show_entries","format=duration:stream=codec_type,width,height","-of","json",file],{windowsHide:true}));
- assert.ok(data.streams.some(s=>s.width===640&&s.height===360));assert.ok(data.streams.some(s=>s.codec_type==="audio"));
+ assert.ok(data.streams.some(s=>s.width===1920&&s.height===1080));assert.ok(data.streams.some(s=>s.codec_type==="audio"));
  assert.ok(Math.abs(data.format.duration-3)<.15);console.log("通过模拟微博链接至本地保存，成品音画",data);
 })().catch(e=>{console.error(e.stack?.slice(0,700));process.exitCode=1;}).finally(async()=>{await ctx?.close();server.closeAllConnections();server.close()});

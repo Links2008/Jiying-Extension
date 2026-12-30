@@ -66,7 +66,7 @@ if(flags.has("--browser")){
   Object.assign(env,{TEST_EXTENSION:join(extracted,"即影插件"),TEST_UPDATER:extracted,JIYING_QA:qa,AUDIO_FIXTURE:"1"});
   const series=[
     ["panel-motion"],["batch-panel"],["batch-background"],["tools-collections"],["queue-files"],
-    ["updates-panel"],["studio"],["current-page"],["bili-tracks"],["browser"],["speed"]
+    ["updates-panel"],["studio"],["current-page"],["weibo-save"],["bili-tracks"],["browser"],["speed"]
   ];
   if(win) {
     series.push(["components-panel"],["hot-update"],["hot-update",{AUTO_HOT:"1",FAST_HOT:"1"}]);

@@ -149,9 +149,6 @@
 .actual-panel .jy-tool-item:focus-visible {outline:2px solid var(--accent);outline-offset:-3px;border-radius:10px}
 .actual-panel .jy-tool-item:hover>svg {color:var(--tool-color);transform:translateX(2px)}
 .actual-panel .jy-tool-item:active .jy-tool-icon {transform:scale(.94)}
-.jy-queue-shortcuts {display:flex;align-items:center;gap:5px}
-.actual-panel .jy-queue-link {border:none;display:flex;align-items:center;gap:5px;padding:7px 8px;background:transparent;color:var(--secondary);border-radius:8px;font-size:12px;white-space:nowrap}
-.actual-panel .jy-queue-link:hover {color:var(--accent);background:var(--tint)}
 .actual-panel .jy-batch-head {flex-wrap:nowrap}
 .actual-panel .jy-batch-head strong {min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .actual-panel .jy-batch-head button {flex:none}
@@ -172,8 +169,6 @@
 @media(max-width:350px){
   .actual-panel .jy-tool-item {gap:10px;padding:14px 10px}
   .jy-tool-item+.jy-tool-item::before {left:60px}
-  .jy-queue-shortcuts {gap:1px}
-  .actual-panel .jy-queue-link {padding-inline:4px}
 }
 
 /* 占位按真实卡片的封面比例与间距绘制，动效只改变高光的位置。 */
@@ -217,7 +212,7 @@
     content:"";position:absolute;inset:0;background:linear-gradient(105deg,transparent 24%,color-mix(in srgb,var(--text) 8%,transparent) 50%,transparent 76%);
     animation:jy-sweep 1.6s ease-in-out .12s infinite both
   }
-  :root:not([data-motion=off]) :is(.jy-tool-item,.jy-tool-icon,.jy-tool-item>svg,.jy-queue-link,.jy-check-only) {
+  :root:not([data-motion=off]) :is(.jy-tool-item,.jy-tool-icon,.jy-tool-item>svg,.jy-check-only) {
     transition:transform .24s var(--jy-curve),color .17s,background .17s,border-color .17s
   }
   :root:not([data-motion=off]) .jy-tool-item:hover .jy-tool-icon {transform:translateY(-1px) scale(1.04)}

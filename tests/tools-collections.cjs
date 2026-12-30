@@ -75,7 +75,7 @@ const fits=async()=>{
   await tab.goto(sw.url().replace("background.js","sidepanel.html"));
   const nav=tab.locator(".single-tabs");
   await nav.waitFor();
-  assert.deepEqual(await nav.locator("button").allTextContents(),["解析","传输队列","小工具"]);
+  assert.deepEqual(await nav.locator("button").allTextContents(),["解析","下载记录","小工具"]);
   assert.equal(await tab.locator(".jy-home-tools,.jy-tool-item").count(),0);
   await shot("home-dark");
   if(!live) {
@@ -91,8 +91,11 @@ const fits=async()=>{
     await button("批量添加").click();
     await tab.getByRole("dialog",{name:"批量添加"}).waitFor();
     await tab.keyboard.press("Escape");
-    await button("传输队列").click();await button("下载记录").click();await fits();
-    await button("返回队列").click();await button("打开设置").click();
+    await button("下载记录").click();await fits();
+    assert.equal(await button("下载记录").count(),1);
+    assert.deepEqual(await tab.locator(".single-filter button").allTextContents(),["全部","进行中","未完成","已完成"]);
+    await button("未完成").click();await fits();await button("全部").click();
+    await button("打开设置").click();
     await tab.emulateMedia({colorScheme:"dark"});
     await tab.setViewportSize({width:385,height:810});
     const entry=tab.locator(".jy-update-entry");

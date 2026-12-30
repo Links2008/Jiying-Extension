@@ -318,7 +318,7 @@ async function ve(r) {
   return [];
 }
 var X;
-async function x(r, e = {}) {
+async function x(r, e = {}, target = "offscreen") {
   let t = chrome.runtime.getURL("offscreen.html");
   (await chrome.runtime.getContexts({ contextTypes: ["OFFSCREEN_DOCUMENT"], documentUrls: [t] }))
     .length ||
@@ -333,7 +333,7 @@ async function x(r, e = {}) {
           X = null;
         })),
     await X);
-  let a = await chrome.runtime.sendMessage({ target: "offscreen", action: r, data: e });
+  let a = await chrome.runtime.sendMessage({ target, action: r, data: e });
   if (!a?.ok) throw Object.assign(Error(a?.error || "浏览器处理器未返回结果。"), { code: a?.code });
   return a.data;
 }
@@ -1844,7 +1844,8 @@ async function Le(r, e = !1) {
   r = await dt(r);
   let t = S(r);
   t && (await lt());
-  if(t?.source==="weibo")return globalThis.JiyingWeibo.resolve(t,readWeiboObject);
+  if(t?.source==="weibo")return globalThis.JiyingWeibo.resolve(t,readWeiboObject,fetch,
+    ({type,id,uid})=>x("weibo-visit",{type,id,uid},"weibo-visitor"));
   let o,
     i =
       (t?.source === "xiaohongshu" ? await Ue(r).catch((c) => ((o = c), null)) : await ut(t)) ||

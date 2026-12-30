@@ -193,7 +193,7 @@
         h("button",{type:"button",disabled:!sum.rows.length,className:"jy-btn primary",onClick:go},"开始解析")));
   }
 
-  function QueueTools({React,rows,send,refresh,notify,history,confirmDialog}) {
+  function QueueTools({React,rows,send,refresh,notify,confirmDialog}) {
     const h=React.createElement;
     const [busy,setBusy]=React.useState(false),[confirm,setConfirm]=React.useState(null),[menu,open]=React.useState(false);
     const targets = (action) => rows.filter(t=>({
@@ -211,7 +211,7 @@
       }catch(err){notify(err.message,true);}
       finally{setBusy(false);setConfirm(null);open(false);}
     };
-    const actions = (history ? ["retry","interrupted","delete"] : ["pause","resume","retry","interrupted","cancel","delete"])
+    const actions = ["pause","resume","retry","interrupted","cancel","delete"]
       .map(key=>[key,targets(key).map(t=>t.id)]).filter(([,ids])=>ids.length);
     const transferring=rows.filter(active);
     const speed=transferring.reduce((sum,t)=>sum+(Date.now()-(t.speedAt||0)<6000?t.speedBytesPerSecond||0:0),0);
@@ -219,9 +219,8 @@
     if(!rows.length&&!confirm)return null;
     return h("div",{className:"jy-queue-tools"},
       h("div",{className:"jy-tool-head"},
-        h("span",null,history ? rows.filter(t=>t.status==="completed").length+" 项已完成" :
-          transferring.length ? (waiting?waiting+" 项排队 · ":"")+ (speed ? globalThis.JiyingBatch.formatBytes(speed)+"/s" : "可关闭侧栏") :
-          "暂无进行中的任务"),
+        h("span",null,transferring.length ? (waiting?waiting+" 项排队 · ":"")+ (speed ? globalThis.JiyingBatch.formatBytes(speed)+"/s" : "可关闭侧栏") :
+          rows.every(t=>t.status==="completed")?rows.length+" 项已完成":"暂无进行中的任务"),
         !!actions.length && h("button",{type:"button","aria-expanded":menu,onClick:()=>open(!menu)},
           "批量操作",h(Icon,{React,name:"arrow",size:14}))),
       h(globalThis.JiyingMotion.Fold,{React,open:menu},h("div",{className:"jy-multi-actions"},

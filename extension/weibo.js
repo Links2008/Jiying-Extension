@@ -58,7 +58,9 @@
         excluded.add(key);rows.delete(key);return;
       }
       if(rows.has(key)||excluded.has(key))return;
-      const width=num(meta.width),height=num(meta.height);
+      // 手机版有时只返回 MP4 地址。保留签名原样，仅读取原站的转码尺寸。
+      const template=new URL(url).searchParams.get("template")?.match(/^(\d{2,5})x(\d{2,5})(?:[.]|$)/i);
+      const width=num(meta.width)||num(template?.[1]),height=num(meta.height)||num(template?.[2]);
       const tier=Number(String(label).match(/(\d{3,4})p/i)?.[1] || 0);
       const quality=tier || (width && height ? Math.min(width,height) : 0);
       const fps=num(meta.fps);
@@ -75,7 +77,7 @@
     for(const bag of [info?.urls,media,info]) {
       if(!bag)continue;
       for(const key of ["mp4_4k_mp4","mp4_2160p_mp4","mp4_1440p_mp4","mp4_1080p_mp4","mp4_720p_mp4",
-          "mp4_hd_url","mp4_sd_url","stream_url_hd","stream_url","mp4_ld_mp4"])add(bag[key],key);
+          "mp4_hd_mp4","mp4_hd_url","mp4_sd_url","stream_url_hd","stream_url","mp4_ld_mp4"])add(bag[key],key);
     }
     const items=[...rows.values()].sort((a,b)=>(parseInt(b.format)||0)-(parseInt(a.format)||0)||b.bitrate-a.bitrate);
     if(!items.length)return null;
@@ -116,8 +118,12 @@
       (/^\d{5,20}$/.test(String(tv.mid))?{mid:String(tv.mid)}:null);
   }
 
-  async function request(url,fetcher,options={},embedded) {
-    const response=await fetcher(url,{...options,credentials:"include",redirect:"error",cache:"no-store",signal:AbortSignal.timeout(9000)});
+  async function request(url,fetcher,options={},embedded,visit) {
+    const send=()=>fetcher(url,{...options,credentials:"include",redirect:"manual",
+      cache:"no-store",signal:AbortSignal.timeout(9000)});
+    let response=await send();
+    // 新资料首次访问可能进入访客页，此时手机版往往只有低档。只补查一次。
+    if(response.type==="opaqueredirect" && visit && await visit())response=await send();
     if(response.status===429)throw Object.assign(Error("微博请求过于频繁，请稍后再试。"),{stop:true});
     if(!response.ok || +response.headers.get("content-length")>4*1024*1024){
       await response.body?.cancel();return null;
@@ -140,8 +146,14 @@
     try{return JSON.parse(data);}catch{return null;}
   }
 
-  async function resolve(target,readObject,fetcher=fetch) {
+  async function resolve(target,readObject,fetcher=fetch,visit) {
     if(!target?.id || !(target.type==="tv"?oidPattern:postPattern).test(target.id))throw Error("请提供微博正文或视频链接。");
+    let visited=false;
+    const onRedirect=async()=>{
+      if(!visit||visited)return false;
+      visited=true;
+      return visit(target);
+    };
     const get=async(...args)=>{
       try{return await request(args[0],fetcher,...args.slice(1));}
       catch(e){if(e.stop)throw e;return null;}
@@ -149,20 +161,31 @@
     const video=async link=>{
       const body=new URLSearchParams({data:JSON.stringify({Component_Play_Playinfo:{oid:link.id}})});
       return fromTv(link,await get("https://weibo.com/tv/api/component?page=/tv/show/"+link.id,
-        {method:"POST",headers:{"X-Requested-With":"XMLHttpRequest"},body}));
+        {method:"POST",headers:{"X-Requested-With":"XMLHttpRequest"},body},null,onRedirect));
+    };
+    const improveLowQuality=async result=>{
+      // 正文只给低档时，再核对同一视频号，不能混入其他作品或重复档位。
+      const first=result.items?.[0];
+      if(!first || !oidPattern.test(first.videoId) || (parseInt(first.format)||0)>480)return result;
+      const extra=await video(parse("https://weibo.com/tv/show/"+first.videoId));
+      const better=extra?.items?.filter(item=>parseInt(item.format)>(parseInt(first.format)||0) &&
+        !result.items.some(old=>old.url.split("?")[0]===item.url.split("?")[0]));
+      if(!better?.length)return result;
+      return {...result,items:[...better.map(item=>({...item,name:result.title,poster:result.poster||item.poster})),...result.items]};
     };
     const post=async link=>{
       const desktop="https://weibo.com/ajax/statuses/show?id="+link.id;
       const mobile="https://m.weibo.cn/statuses/show?id="+link.id;
       const headers={"X-Requested-With":"XMLHttpRequest"};
       for(const u of [desktop,mobile]) {
-        const result=fromPost(link,await get(u,{headers}));
+        const result=fromPost(link,await get(u,{headers},null,u===desktop?onRedirect:null));
         if(result)return result;
       }
       if(readObject)return fromPost(link,await get("https://m.weibo.cn/status/"+link.id,{},readObject));
       return null;
     };
     let result=target.type==="tv"?await video(target):await post(target);
+    if(target.type==="post" && result?.items)result=await improveLowQuality(result);
     if(result?.tv)result=await video(parse("https://weibo.com/tv/show/"+result.tv));
     else if(result?.mid){
       const linked=await post(parse("https://m.weibo.cn/detail/"+result.mid));
